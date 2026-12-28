@@ -10,12 +10,15 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent.parent / 'decompile/tests'))
 sys.path.insert(0, str(HERE.parent.parent / 'decompile/tests/disc'))
 import blank
 import typist
+from mouse import Mouse
 
 KERNEL_BASE = 0xC0000000
 PAGE = 4096
@@ -39,8 +42,16 @@ class Screen(typist.Typist):
     def __init__(self, kernel, drives=(), options=()):
         self.shares = symbol(kernel, 'shares')
         self.box = 1
+        self.folder = tempfile.gettempdir()
         os.environ.pop('PI', None)
-        super().__init__(kernel, drives, words='', options=['-m', '256', *options])
+        self.mouse = Mouse()
+        options = ['-m', '256', *self.mouse.options, *options]
+        super().__init__(kernel, drives, words='', options=options)
+
+    def __enter__(self):
+        super().__enter__()
+        self.mouse.connect()
+        return self
 
     def share(self, box):
         """Where a box's shared memory is."""
@@ -92,6 +103,36 @@ class Screen(typist.Typist):
     def picture(self, path):
         """Keep a picture of the whole screen."""
         self.ask(f'screendump {pathlib.Path(path).as_posix()} -f png')
+
+    def dots(self):
+        """What is on the screen now: rows of (red, green, blue)."""
+        path = pathlib.Path(self.folder) / f'{self.port}.ppm'
+        path.unlink(missing_ok=True)
+        self.ask(f'screendump {path.as_posix()}')
+        while True:  # QEMU writes it a little later
+            data = path.read_bytes() if path.exists() else b''
+            head = data.split(b'\n', 3)
+            if len(head) == 4:
+                width, height = map(int, head[1].split())
+                if len(head[3]) == width * height * 3:
+                    break
+            time.sleep(0.05)
+        path.unlink()
+        return Dots(width, head[3])
+
+
+class Dots:
+    def __init__(self, width, data):
+        self.width, self.data = width, data
+
+    def at(self, x, y):
+        """The colour of a dot, as 0xRRGGBB."""
+        place = (y * self.width + x) * 3
+        return int.from_bytes(self.data[place : place + 3], 'big')
+
+    def differences(self, other):
+        """How many bytes aren't the same."""
+        return sum(a != b for a, b in zip(self.data, other.data, strict=True))
 
 
 def disc_with(folder, name, files):

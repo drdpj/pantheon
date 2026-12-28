@@ -1,6 +1,7 @@
 /* The memory of a box. It begins with nothing but the page that it shares with the kernel. The rest
    comes when the box first touches it, so a box that could use 48 MB may only have two. */
 #include "kernel.h"
+#include "../windows/window.h"
 
 enum {
     THERE = 1,
@@ -62,6 +63,11 @@ static bool add_page(struct space *space, uint32_t *entry, uint32_t address)
 
 static bool is_for_box(uint32_t address, uint32_t length)
 {
+    const uint32_t windows_end = BOX_WINDOWS + (WINDOW_MOST * WINDOW_ROOM);
+
+    if (address >= BOX_WINDOWS) {
+        return address < windows_end && length <= windows_end - address;
+    }
     if (address >= BOX_SHARED) {
         return address - BOX_SHARED <= sizeof(struct shared) &&
                length <= sizeof(struct shared) - (address - BOX_SHARED);
@@ -77,13 +83,60 @@ bool space_prepare(struct space *space, uint32_t address, uint32_t length, bool 
     for (uint32_t page = address & ~(uint32_t)FLAGS; page < address + length; page += PAGE_SIZE) {
         uint32_t *entry = find_entry(space, page);
 
-        if (!entry || ((*entry & THERE) == 0 && !add_page(space, entry, page)) ||
+        /* Only space_add makes the pages of windows. */
+        if (!entry ||
+            ((*entry & THERE) == 0 && (page >= BOX_WINDOWS || !add_page(space, entry, page))) ||
             (writes && (*entry & WRITABLE) == 0)) {
             return false;
         }
     }
     return true;
 }
+
+/* ---- The pictures of windows ---- */
+
+bool space_add(struct space *space, uint32_t address, uint32_t length)
+{
+    for (uint32_t at = 0; at < length; at += PAGE_SIZE) {
+        uint32_t *entry = find_entry(space, address + at);
+        const void *page = entry ? memory_take() : 0;
+
+        if (!page) {
+            space_remove(space, address, at);
+            return false;
+        }
+        *entry = memory_physical(page) | THERE | WRITABLE | FOR_BOX;
+        space->pages++;
+    }
+    return true;
+}
+
+void space_remove(struct space *space, uint32_t address, uint32_t length)
+{
+    for (uint32_t at = 0; at < length; at += PAGE_SIZE) {
+        uint32_t *entry = find_entry(space, address + at);
+
+        if (entry && (*entry & THERE) != 0) {
+            memory_give_back(page_of(*entry));
+            *entry = 0;
+            space->pages--;
+        }
+    }
+}
+
+const uint8_t *space_find(const struct space *space, uint32_t address)
+{
+    const uint32_t in_directory = space->directory ? space->directory[address >> 22] : 0;
+
+    if ((in_directory & THERE) == 0) {
+        return 0;
+    }
+    const uint32_t entry = ((const uint32_t *)page_of(in_directory))[address / PAGE_SIZE % ENTRIES];
+
+    return (entry & THERE) != 0 ? (const uint8_t *)page_of(entry) + (address & FLAGS) : 0;
+}
+
+/* ---- Making and ending ---- */
 
 bool space_make(struct space *space, const struct image *image, struct shared *shared)
 {

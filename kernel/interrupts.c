@@ -1,6 +1,6 @@
 /* What happens when the processor is interrupted: by the timer, the keyboard, a box that calls the
    kernel, or something that a box did wrong. */
-#include "kernel.h"
+#include "desktop.h"
 #include "../../decompile/x86/pc.h"
 
 enum {
@@ -10,6 +10,7 @@ enum {
     TIMER_INTERRUPT = FIRST_HARDWARE_INTERRUPT,
     KEYBOARD_INTERRUPT = FIRST_HARDWARE_INTERRUPT + 1,
     FIRST_ON_SECOND_CONTROLLER = FIRST_HARDWARE_INTERRUPT + 8,
+    MOUSE_INTERRUPT = FIRST_HARDWARE_INTERRUPT + 12,
     PAGE_FAULT = 14,
     WAS_WRITING = 2, /* in a page fault's error */
 };
@@ -27,7 +28,6 @@ enum {
     TIMER_CLOCK = 1193182, /* cycles in a second */
     TIMER_CHANNEL_0 = 0x40,
     TIMER_CONTROL = 0x43,
-    KEYBOARD_DATA = 0x60,
 };
 
 /* An entry of the processor's interrupt table. */
@@ -55,12 +55,16 @@ static void tick(void)
 {
     enum {
         TICKS_IN_PICTURE = 4,
+        TICKS_IN_REFRESH = 2,
     };
 
     interrupts_ticks++;
     schedule_tick();
     if (interrupts_ticks % TICKS_IN_PICTURE == 0) {
-        picture_refresh();
+        picture_look();
+    }
+    if (interrupts_ticks % TICKS_IN_REFRESH == 0) {
+        screen_refresh();
     }
 }
 
@@ -68,8 +72,8 @@ static void hardware_interrupt(uint32_t number)
 {
     if (number == TIMER_INTERRUPT) {
         tick();
-    } else if (number == KEYBOARD_INTERRUPT) {
-        front_key(inb(KEYBOARD_DATA));
+    } else if (number == KEYBOARD_INTERRUPT || number == MOUSE_INTERRUPT) {
+        keyboard_interrupt_happened();
     }
     if (number >= FIRST_ON_SECOND_CONTROLLER) {
         outb(CONTROLLER_2, END_OF_INTERRUPT);
@@ -140,8 +144,8 @@ static void set_table(void)
     __asm__ volatile("lidt %0" : : "m"(pointer));
 }
 
-/* Moves the hardware interrupts away from the exceptions, and allows only the timer's and the
-   keyboard's. Each controller needs four bytes, in this order. */
+/* Moves the hardware interrupts away from the exceptions, and allows only those of the timer,
+   the keyboard and the mouse. Each controller needs four bytes, in this order. */
 static void set_controllers(void)
 {
     outb(CONTROLLER_1, 0x11); /* start */
@@ -152,8 +156,8 @@ static void set_controllers(void)
     outb(CONTROLLER_2_DATA, 2);
     outb(CONTROLLER_1_DATA, 1); /* 8086 mode */
     outb(CONTROLLER_2_DATA, 1);
-    outb(CONTROLLER_1_DATA, 0xFC); /* a 1 blocks an interrupt */
-    outb(CONTROLLER_2_DATA, 0xFF);
+    outb(CONTROLLER_1_DATA, 0xF8); /* a 1 blocks an interrupt. 2 is for the other controller */
+    outb(CONTROLLER_2_DATA, 0xEF);
 }
 
 static void set_timer(void)
@@ -172,4 +176,5 @@ void interrupts_begin(void)
     set_controllers();
     set_timer();
     keyboard_begin();
+    mouse_start();
 }

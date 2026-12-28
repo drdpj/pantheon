@@ -15,7 +15,7 @@ run() {
 }
 
 tests=
-for test in boxes pipes discs early; do
+for test in boxes pipes discs early windows plain_mouse; do
     run $test usual &
     tests="$tests $!"
 done

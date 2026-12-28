@@ -3,7 +3,7 @@
         .set INTERRUPTS_ON, 0x200
 
         .section .header, "ax"
-        .long 0x786F4250, start, interrupted, stack_top, image_data, image_end
+        .long 0x786F4250, start, interrupted, stack_top, image_data, image_end, 1
 
         .globl start
 start:  call box_main

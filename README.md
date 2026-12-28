@@ -6,10 +6,11 @@ It is an experiment, made in an evening. **It has only been run in QEMU.** The n
 
 - It has a kernel of its own, with pre-emptive multitasking and protected memory.
 - The Panos in each box is the C port in `../decompile`, with its interpreter for programs in 32016 code. Acorn's own programs run unchanged.
+- It has a mouse, and windows that programs can open and draw in.
 - `pipe:` joins a program in one box to a program in another.
 - All the boxes use the same discs, safely.
 
-![Three copies of Panos, and the monitor](docs/pantheon.png)
+![Three copies of Panos, the monitor and the paint program](docs/pantheon.png)
 
 ## Trying it
 
@@ -25,15 +26,22 @@ try.cmd
 
 `build.py` needs gcc for x86, and the port in `../decompile`. `try.cmd` makes a copy of Acorn's disc the first time, and uses that.
 
+| With the mouse | Does |
+|---|---|
+| Click on a window | Brings it to the front, which gives it the keyboard |
+| Drag its title | Moves it |
+| Drag its corner, if there are lines in it | Changes its size |
+| The red x | Closes it |
+
 | Key | Does |
 |---|---|
-| F11 | Brings the next box to the front, which gives it the keyboard |
-| Alt with 1 to 4 | Brings that box to the front |
-| F12 | Gives the front box the whole screen, or shows all four |
+| F11 | Brings the window at the back to the front |
+| Alt with 1 to 5 | Brings that box to the front |
+| F12 | Gives Panos's picture the whole screen, or stops that |
 | Alt+K | Stops the front box |
 | Return | Starts it again, if it has stopped |
 
-There are three boxes with Panos. The fourth has the monitor, a program that has nothing to do with Panos and shows what each box is doing.
+There are three boxes with Panos. The other two have programs that have nothing to do with Panos: the monitor shows what each box is doing, and the paint program is for drawing with the mouse.
 
 To see programs talk to each other, type this in box 1. It waits:
 
@@ -52,10 +60,10 @@ cat adfs::0.$.PanosTests -output pipe:news
 | Folder | Has |
 |---|---|
 | `kernel/` | The kernel. `kernel.h` says what is in each file |
-| `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 17 calls |
+| `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 26 calls |
 | `box/` | What joins the port to the kernel, in place of its `x86/` |
-| `monitor/` | The monitor, which is also an example of a small program |
-| `windows/`, [docs/windows.md](docs/windows.md) | A sketch of how programs could have windows. None of it works yet |
+| `windows/` | What a program needs to have windows. [docs/windows.md](docs/windows.md) explains it |
+| `monitor/`, `paint/` | Two programs with windows |
 | `tests/` | The tests: see below |
 
 **Boxes.** A box thinks that it is a PC with only itself on it. The kernel interrupts it for the timer and for keys, as a PC would, and it goes on from there. So the port needed no changes. Pages of memory come when a box first touches them, so a Panos that isn't doing much has about 300 KB, though it could use 48 MB.
@@ -68,7 +76,7 @@ cat adfs::0.$.PanosTests -output pipe:news
 
 ## What isn't here
 
-- Windows, a mouse, or a filing system of its own.
+- A filing system of its own, menus, or a way to start other programs.
 - The Raspberry Pi. The kernel is for x86, though little of `box/` is.
 - The printer and `rs423:`. What is written to them is lost.
 - **Files that are open in another box.** A box can delete a file that another is reading. The disc stays whole, but the other program gets an error.

@@ -82,11 +82,12 @@ def build_panos(output):
     link(output / 'panos.bin', HERE / 'shared/image.ld', 'start', [start, native, *objects])
 
 
-def build_small(output, folder):
-    """Make monitor.bin from a folder, which is the monitor or what a test has in its place."""
+def build_small(output, folder, name):
+    """Make NAME.bin from a folder and the window library. In one kernel a test has the monitor's name."""
     objects = compile_all(output / folder.name, sorted(folder.glob('*.c')))
+    objects += compile_all(output / 'windows', sorted((HERE / 'windows').glob('*.c')))
     start = assemble(output / folder.name, folder / 'start.S')
-    link(output / 'monitor.bin', HERE / 'shared/image.ld', 'start', [start, *objects])
+    link(output / f'{name}.bin', HERE / 'shared/image.ld', 'start', [start, *objects])
 
 
 def build_kernel(output, small):
@@ -107,8 +108,10 @@ if __name__ == '__main__':
     where = pathlib.Path(folder).resolve()
     build_panos(where)
     usual, rogue = where / 'usual', where / 'rogue'
-    build_small(usual, HERE / 'monitor')
-    build_small(rogue, HERE / 'tests/rogue')
+    build_small(usual, HERE / 'monitor', 'monitor')
+    build_small(rogue, HERE / 'tests/rogue', 'monitor')
+    for output in usual, rogue:
+        build_small(output, HERE / 'paint', 'paint')
     build_kernel(where, usual)
     build_kernel(where, rogue)
     print('built')

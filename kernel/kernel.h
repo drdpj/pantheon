@@ -64,6 +64,12 @@ void space_use(const struct space *space);
 /* Sees that a box has all the pages of a piece of its memory. Returns false if it may not use them,
    or not in this way, or there is no more memory. */
 bool space_prepare(struct space *space, uint32_t address, uint32_t length, bool writes);
+/* Gives a box pages of zeros for the picture of a window, all at once. Both numbers are of whole
+   pages. Returns false, and gives it none, if there isn't enough memory. */
+bool space_add(struct space *space, uint32_t address, uint32_t length);
+void space_remove(struct space *space, uint32_t address, uint32_t length);
+/* Where the kernel can find the byte at an address of a box, or null if it has no page there. */
+const uint8_t *space_find(const struct space *space, uint32_t address);
 
 /* ---- box.c ---- */
 
@@ -117,9 +123,13 @@ _Noreturn void schedule_go_on(void);
 void interrupts_begin(void);
 extern uint32_t interrupts_ticks;
 
-/* ---- keyboard.c ---- */
+/* ---- keyboard.c: the controller that the keyboard and mouse are on ---- */
 
 void keyboard_begin(void);
+/* Sends a byte to the mouse, and returns its answer. */
+uint8_t keyboard_ask_mouse(uint8_t byte);
+/* Takes all that has arrived, from either of them. */
+void keyboard_interrupt_happened(void);
 
 /* ---- calls.c ---- */
 
@@ -127,38 +137,25 @@ void calls_obey(struct box *box);
 
 /* ---- video.c: the video chip ---- */
 
-/* There is room for four pictures, with a gap around each for its frame. The chip wants a width
-   that 8 goes into. */
+/* The chip wants a width that 8 goes into. */
 enum {
-    GAP_ACROSS = 8,
-    GAP_DOWN = 4,
-    SCREEN_WIDTH = (2 * PICTURE_WIDTH) + (3 * GAP_ACROSS),
-    SCREEN_HEIGHT = (2 * PICTURE_HEIGHT_SHOWN) + (3 * GAP_DOWN),
+    SCREEN_WIDTH = 1600,
+    SCREEN_HEIGHT = 1024,
 };
 
 /* Returns the screen, with a word for each dot, or null if the PC hasn't the right chip. */
 uint32_t *video_start(void);
 
-/* ---- picture.c: what is on the screen ---- */
+/* ---- front.c: the keyboard. desktop.h has the rest of what is on the screen ---- */
 
-/* Returns false if there is no screen. */
-bool picture_start(void);
-/* Draws what has changed since the last time. */
-void picture_refresh(void);
-/* The next picture_refresh draws everything. */
-void picture_forget(void);
-/* The front box can have the whole screen, or each box a quarter. */
-void picture_change_view(void);
-/* Clears a box's picture, and gives it the two colours that the next one uses. */
-void picture_clear(struct box *box);
-void picture_write_text(struct box *box, uint32_t row, const char *text);
-
-/* ---- front.c: which box has the keyboard ---- */
-
-extern struct box *front;
-void front_choose(uint32_t number);
 /* The keyboard has sent a byte. */
 void front_key(uint8_t code);
+/* The box won't hear of the keys that are down now being let go. */
+void front_release_keys(struct box *box);
+
+/* ---- calls.c, too: the speaker has the front box's note ---- */
+
+void sound_play_for(const struct box *box);
 
 /* ---- disc.c ---- */
 
@@ -191,5 +188,6 @@ _Noreturn void log_panic(const char *text, uint32_t number);
 
 void copy_bytes(void *to, const void *from, uint32_t length);
 void clear_bytes(void *to, uint32_t length);
+void copy_text(char *to, const char *from, uint32_t size);
 
 #endif

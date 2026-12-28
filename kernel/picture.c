@@ -1,180 +1,174 @@
-/* What is on the screen. Each box draws a picture in its own memory, as a BBC Micro would show it.
-   This copies those pictures to the screen, 25 times in a second, but only the lines that have
-   changed. */
-#include "kernel.h"
-#include "../../decompile/io/io_shapes.h"
+/* What is inside the frames. For a program's own window that is the memory that the program draws
+   in. A box with Panos draws as a BBC Micro does, whenever it likes, and never says what it has
+   changed. So 25 times in a second this looks for that, and keeps a copy to draw from. */
+#include "desktop.h"
 
 enum {
     WORDS_IN_LINE = PICTURE_WIDTH / 4,
-    FRAME = 2, /* how thick it is, around each picture when all are shown */
-    FRONT_COLOUR = 0xFFD040,
-    OTHER_COLOUR = 0x404040,
-    GAP_COLOUR = 0x000000,
-    CHARACTER_WIDTH = 8,
-    CHARACTER_HEIGHT = 16, /* each line of a shape is used twice */
-    FIRST_CHARACTER = 32,
+    EMPTY_COLOUR = 0x303848, /* where a window is larger than its picture */
+    GRIP_COLOUR = 0x8090A8,
     PAPER = 0,
     INK = 1,
+    PAPER_COLOUR = 0x400000,
+    INK_COLOUR = 0xFFFFFF,
 };
 
-static uint32_t *screen;
-static bool shows_all = true;
-static bool is_forgotten; /* it must all be drawn again */
-
-/* What has been drawn already. */
 static struct {
     uint32_t colours[COLOUR_COUNT];
     uint32_t lines[PICTURE_HEIGHT_SHOWN][WORDS_IN_LINE];
-} drawn[MOST_BOXES];
+} copies[MOST_BOXES];
 
-bool picture_start(void)
+const uint8_t *picture_line(const struct box *box, uint32_t y)
 {
-    screen = video_start();
-    picture_forget();
-    return screen != 0;
+    return (const uint8_t *)copies[box - boxes].lines[y];
 }
 
-void picture_forget(void)
+const uint32_t *picture_colours(const struct box *box)
 {
-    is_forgotten = true;
+    return copies[box - boxes].colours;
 }
 
-void picture_change_view(void)
+/* ---- Drawing ---- */
+
+static int32_t smaller(int32_t a, int32_t b)
 {
-    shows_all = !shows_all;
-    picture_forget();
+    return a < b ? a : b;
 }
 
-/* ---- Frames ---- */
-
-/* The place of a box's picture on the screen, when all are shown. */
-static uint32_t *corner_of(uint32_t number)
+/* Draws dots that are in one page of a box, or in a copy. */
+static void draw_dots(const struct window *window, const uint8_t *from, uint32_t count,
+                      uint32_t *to)
 {
-    const uint32_t left = GAP_ACROSS + (number % 2 * (PICTURE_WIDTH + GAP_ACROSS));
-    const uint32_t top = GAP_DOWN + (number / 2 * (PICTURE_HEIGHT_SHOWN + GAP_DOWN));
+    const uint32_t *colours = window->is_whole ? picture_colours(window->box) : window->colours;
 
-    return screen + (top * SCREEN_WIDTH) + left;
+    if (window->dot_bytes == 4) {
+        copy_bytes(to, from, count * 4);
+        return;
+    }
+    for (uint32_t i = 0; i < count; i++) {
+        to[i] = colours[from[i]];
+    }
 }
 
-static void fill(uint32_t *to, uint32_t width, uint32_t height, uint32_t colour)
+/* Draws dots of a program's own picture. Its pages can be anywhere in the PC's memory. */
+static void draw_own(const struct window *window, uint32_t x, uint32_t y, uint32_t count,
+                     uint32_t *to)
 {
-    for (uint32_t y = 0; y < height; y++) {
-        for (uint32_t x = 0; x < width; x++) {
-            to[(y * SCREEN_WIDTH) + x] = colour;
+    uint32_t address = window_picture_address(window) + (x * window->dot_bytes) +
+                       (y * window_row_bytes(window->picture_width, window->dot_bytes));
+
+    while (count != 0) {
+        const uint32_t in_page = (PAGE_SIZE - (address % PAGE_SIZE)) / window->dot_bytes;
+        const uint32_t some = count < in_page ? count : in_page;
+        const uint8_t *from = space_find(&window->box->space, address);
+
+        if (from) {
+            draw_dots(window, from, some, to);
+        }
+        address += some * window->dot_bytes;
+        to += some;
+        count -= some;
+    }
+}
+
+/* Three lines in the corner say that it can be pulled. */
+static void draw_grip(const struct window *window, int32_t down, int32_t from, int32_t to,
+                      uint32_t *row)
+{
+    const int32_t from_bottom = (int32_t)window->height - 1 - down;
+
+    for (int32_t x = from; x < to; x++) {
+        const int32_t sum = window->left + (int32_t)window->width - 1 - x + from_bottom;
+
+        if (sum < FRAME_CORNER && sum % 4 == 2) {
+            row[x] = GRIP_COLOUR;
         }
     }
 }
 
-static void draw_frame(uint32_t number)
+void picture_draw_row(const struct window *window, int32_t y, int32_t from, int32_t to,
+                      uint32_t *row)
 {
-    uint32_t *corner = corner_of(number) - (FRAME * SCREEN_WIDTH) - FRAME;
-    const uint32_t width = PICTURE_WIDTH + (2 * FRAME);
-    const uint32_t height = PICTURE_HEIGHT_SHOWN + (2 * FRAME);
-    const uint32_t colour = &boxes[number] == front ? FRONT_COLOUR : OTHER_COLOUR;
+    const int32_t down = y - window->top;
+    const int32_t start = from > window->left ? from : window->left;
+    const int32_t end = smaller(to, window->left + (int32_t)window->width);
+    int32_t drawn = start;
 
-    fill(corner, width, FRAME, colour);
-    fill(corner + ((height - FRAME) * SCREEN_WIDTH), width, FRAME, colour);
-    fill(corner, FRAME, height, colour);
-    fill(corner + width - FRAME, FRAME, height, colour);
-}
+    if (down < 0 || down >= (int32_t)window->height || start >= end) {
+        return;
+    }
+    if (down < (int32_t)window->picture_height) {
+        const uint32_t x = (uint32_t)(start - window->left);
 
-/* Draws what is around the pictures. */
-static void draw_gaps(void)
-{
-    fill(screen, SCREEN_WIDTH, SCREEN_HEIGHT, GAP_COLOUR);
-    for (uint32_t i = 0; shows_all && i < MOST_BOXES; i++) {
-        draw_frame(i);
+        drawn = smaller(end, window->left + (int32_t)window->picture_width);
+        if (drawn <= start) {
+            drawn = start;
+        } else if (window->is_whole) {
+            draw_dots(window, picture_line(window->box, (uint32_t)down) + x,
+                      (uint32_t)(drawn - start), row + start);
+        } else {
+            draw_own(window, x, (uint32_t)down, (uint32_t)(drawn - start), row + start);
+        }
+    }
+    for (int32_t i = drawn; i < end; i++) {
+        row[i] = EMPTY_COLOUR;
+    }
+    if ((window->flags & WINDOW_CAN_RESIZE) != 0) {
+        draw_grip(window, down, start, end, row);
     }
 }
 
-/* ---- Lines ---- */
+/* ---- Looking for changes ---- */
 
-/* Draws a line of a picture that has a quarter of the screen. */
-static void draw_small(uint32_t number, uint32_t y)
+/* Copies words, and returns whether any of them were different. */
+static bool take(uint32_t *to, const volatile uint32_t *from, uint32_t count)
 {
-    const uint8_t *from = (const uint8_t *)drawn[number].lines[y];
-    const uint32_t *colours = drawn[number].colours;
-    uint32_t *to = corner_of(number) + (y * SCREEN_WIDTH);
-
-    for (uint32_t x = 0; x < PICTURE_WIDTH; x++) {
-        to[x] = colours[from[x]];
-    }
-}
-
-/* Draws a line of the only picture, twice as large each way and in the middle. */
-static void draw_large(uint32_t number, uint32_t y)
-{
-    const uint8_t *from = (const uint8_t *)drawn[number].lines[y];
-    const uint32_t left = (SCREEN_WIDTH - (2 * PICTURE_WIDTH)) / 2;
-    const uint32_t top = (SCREEN_HEIGHT - (2 * PICTURE_HEIGHT_SHOWN)) / 2;
-    uint32_t *to = screen + ((top + (2 * y)) * SCREEN_WIDTH) + left;
-
-    for (uint32_t x = 0; x < PICTURE_WIDTH; x++) {
-        const uint32_t colour = drawn[number].colours[from[x]];
-
-        to[2 * x] = colour;
-        to[(2 * x) + 1] = colour;
-    }
-    copy_bytes(to + SCREEN_WIDTH, to, 2 * PICTURE_WIDTH * sizeof *to);
-}
-
-/* Copies a line of a box's picture. Returns whether that was a change. */
-static bool take_line(uint32_t number, uint32_t y)
-{
-    const uint32_t *from =
-        (const uint32_t *)(const void *)&boxes[number].shared->picture[y * PICTURE_WIDTH];
-    uint32_t *to = drawn[number].lines[y];
     uint32_t difference = 0;
 
-    for (uint32_t i = 0; i < WORDS_IN_LINE; i++) {
-        difference |= to[i] ^ from[i];
-        to[i] = from[i];
+    for (uint32_t i = 0; i < count; i++) {
+        const uint32_t word = from[i];
+
+        difference |= to[i] ^ word;
+        to[i] = word;
     }
     return difference != 0;
 }
 
-static bool take_colours(uint32_t number)
+static void look_at(const struct window *window)
 {
-    uint32_t *to = drawn[number].colours;
-    uint32_t difference = 0;
+    const struct shared *shared = window->box->shared;
+    const uint32_t *from = (const uint32_t *)(const void *)shared->picture;
+    const uint32_t number = (uint32_t)(window->box - boxes);
+    struct area changed = {.left = window->left, .right = window->left + PICTURE_WIDTH};
 
-    for (uint32_t i = 0; i < COLOUR_COUNT; i++) {
-        const uint32_t colour = boxes[number].shared->colours[i];
-
-        difference |= to[i] ^ colour;
-        to[i] = colour;
+    if (take(copies[number].colours, shared->colours, COLOUR_COUNT)) {
+        window_redraw(window);
     }
-    return difference != 0;
-}
+    for (int32_t y = 0; y < PICTURE_HEIGHT_SHOWN; y++) {
+        const bool is_changed =
+            take(copies[number].lines[y], from + (y * WORDS_IN_LINE), WORDS_IN_LINE);
 
-/* ---- Pictures ---- */
-
-static void refresh_box(uint32_t number)
-{
-    const bool all_lines = take_colours(number) || is_forgotten;
-
-    for (uint32_t y = 0; y < PICTURE_HEIGHT_SHOWN; y++) {
-        if (take_line(number, y) || all_lines) {
-            if (shows_all) {
-                draw_small(number, y);
-            } else {
-                draw_large(number, y);
-            }
+        /* Lines that follow each other make one area. */
+        if (is_changed && changed.bottom != window->top + y) {
+            screen_changed(changed);
+            changed.top = window->top + y;
+        }
+        if (is_changed) {
+            changed.bottom = window->top + y + 1;
         }
     }
+    screen_changed(changed);
 }
 
-void picture_refresh(void)
+void picture_look(void)
 {
-    if (is_forgotten) {
-        draw_gaps();
-    }
-    for (uint32_t i = 0; i < MOST_BOXES; i++) {
-        if (shows_all || &boxes[i] == front) {
-            refresh_box(i);
+    const struct window *window;
+
+    for (uint32_t depth = 0; (window = window_at_depth(depth)); depth++) {
+        if (window->is_whole) {
+            look_at(window);
         }
     }
-    is_forgotten = false;
 }
 
 /* ---- The kernel's own text ---- */
@@ -182,19 +176,8 @@ void picture_refresh(void)
 void picture_clear(struct box *box)
 {
     clear_bytes(box->shared->picture, sizeof box->shared->picture);
-    box->shared->colours[PAPER] = 0x400000;
-    box->shared->colours[INK] = 0xFFFFFF;
-}
-
-static void write_character(uint8_t *to, char c)
-{
-    const uint8_t *shape = ordinary_shapes[(uint8_t)c - FIRST_CHARACTER];
-
-    for (uint32_t y = 0; y < CHARACTER_HEIGHT; y++) {
-        for (uint32_t x = 0; x < CHARACTER_WIDTH; x++) {
-            to[(y * PICTURE_WIDTH) + x] = (shape[y / 2] << x & 0x80) != 0 ? INK : PAPER;
-        }
-    }
+    box->shared->colours[PAPER] = PAPER_COLOUR;
+    box->shared->colours[INK] = INK_COLOUR;
 }
 
 /* The text is a line in from the edges. */
@@ -203,7 +186,13 @@ void picture_write_text(struct box *box, uint32_t row, const char *text)
     uint8_t *to =
         box->shared->picture + ((row + 1) * CHARACTER_HEIGHT * PICTURE_WIDTH) + CHARACTER_WIDTH;
 
-    for (uint32_t i = 0; text[i]; i++) {
-        write_character(to + (i * CHARACTER_WIDTH), text[i]);
+    for (; *text; text++) {
+        for (uint32_t i = 0; i < CHARACTER_HEIGHT * CHARACTER_WIDTH; i++) {
+            const uint32_t x = i % CHARACTER_WIDTH;
+            const uint32_t y = i / CHARACTER_WIDTH;
+
+            to[(y * PICTURE_WIDTH) + x] = shape_has_ink(*text, x, y) ? INK : PAPER;
+        }
+        to += CHARACTER_WIDTH;
     }
 }

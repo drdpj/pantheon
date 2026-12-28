@@ -1,6 +1,7 @@
 """Each box must go on by itself, whatever the others do.   usage: boxes.py KERNEL FOLDER"""
 
 import sys
+import time
 
 from screen import Screen, disc_with, symbol
 
@@ -25,12 +26,16 @@ with Screen(kernel, [drive]) as t:
     t.obey('pc:echo only here')
     t.box = 2
     t.wait('no keys for box 2', lambda: not t.shows('only here')(), 1)
-    # F11 goes round. From box 3 it comes to the monitor, and then box 1.
-    t.press('f11', 'f11')
-    t.box = 1
+    # F11 goes round all five windows, and comes back.
+    t.press('f11')
+    t.type('gone')
+    t.press(*['f11'] * 4)
+    t.box = 3
     t.obey('pc:echo went round')
+    t.choose(1)
     # Shift is held in one box, and must not stay down there when another is in front.
-    t.ask('sendkey shift-f11 100')
+    t.ask('sendkey shift-alt-2 100')
+    time.sleep(0.3)
     t.box = 2
     t.obey('pc:echo small')
     t.choose(1)

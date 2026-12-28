@@ -1,7 +1,7 @@
 /* The start of the rogue's image. When the kernel tells it of an exception, it takes no notice, and
    goes on with the next thing. */
         .section .header, "ax"
-        .long 0x786F4250, start, interrupted, stack_top, image_data, image_end
+        .long 0x786F4250, start, interrupted, stack_top, image_data, image_end, 0
 
         .globl start
 start:  jmp again

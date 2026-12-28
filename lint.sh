@@ -6,8 +6,8 @@ set -e
 cd "$(dirname "$0")"
 
 longest_file=320
-sources=$(ls kernel/*.c box/*.c monitor/*.c tests/rogue/*.c)
-written="$sources $(ls shared/*.h kernel/*.h box/*.h monitor/*.h windows/*.h tests/rogue/*.h)"
+sources=$(ls kernel/*.c box/*.c monitor/*.c paint/*.c windows/*.c tests/rogue/*.c)
+written="$sources $(ls shared/*.h kernel/*.h box/*.h windows/*.h tests/rogue/*.h)"
 
 case $1 in
 --check)

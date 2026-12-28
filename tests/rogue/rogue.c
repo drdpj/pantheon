@@ -4,6 +4,7 @@
    may do. rogue.py runs it in place of the monitor, and looks at its two counts. */
 #include "rogue.h"
 #include "../../shared/ask.h"
+#include "../../windows/window.h"
 
 _Noreturn void rogue_main(void); /* NOLINT(misc-use-internal-linkage) */
 
@@ -70,6 +71,48 @@ static void use_privilege(void)
     }
 }
 
+/* Windows that are really there, of any size, and drawn in as if they were larger. */
+static void use_windows(void)
+{
+    static struct window_description description = {.title = "Rogue"};
+    const window_t window = (window_t)random_below(WINDOW_MOST);
+    const struct window_area area = {
+        (int32_t)random_odd(),
+        (int32_t)random_below(900),
+        random_below(1300),
+        random_odd(),
+    };
+    struct window_picture picture;
+
+    description.width = random_below(700);
+    description.height = random_below(700);
+    description.format = random_below(3);
+    description.flags = random_below(8);
+    description.title[random_below(WINDOW_TITLE_SIZE)] = (char)random_below(256);
+    switch (random_below(6)) {
+    case 0:
+        (void)window_open(&description);
+        break;
+    case 1:
+        (void)window_close(window);
+        break;
+    case 2:
+        (void)window_accept_size(window, random_below(1400), random_below(1100));
+        break;
+    case 3:
+        (void)window_choose(window);
+        break;
+    case 4:
+        (void)window_changed(window, random_below(2) == 0 ? &area : 0);
+        break;
+    default:
+        if (window_picture(window, &picture) == 0) {
+            ((volatile uint32_t *)picture.dots)[random_below(1u << 20)] = random_odd();
+        }
+        break;
+    }
+}
+
 static void do_something_bad(void)
 {
     switch (random_below(8)) {
@@ -81,6 +124,9 @@ static void do_something_bad(void)
         break;
     case 2:
         use_privilege();
+        break;
+    case 3:
+        use_windows();
         break;
     default:
         make_call();

@@ -1,26 +1,38 @@
-/* A program for a box that has nothing to do with Panos. It shows what each box is doing: whether
-   it is running, how much of the processor it has, and how much memory. It is also an example of
-   how little such a program needs. */
-#include "draw.h"
+/* Shows what each box is doing: whether it is running, how much of the processor it has, and how
+   much memory. It has nothing to do with Panos, and is an example of a program that has a window
+   and only draws in it. */
 #include "../shared/ask.h"
+#include "../windows/draw.h"
 
 _Noreturn void monitor_main(void); /* NOLINT(misc-use-internal-linkage) */
 
 enum {
-    MARGIN = 16,
-    ROW_HEIGHT = 96,
-    FIRST_ROW = 80,
-    GRAPH_LEFT = 256,
-    GRAPH_WIDTH = 360,
-    GRAPH_HEIGHT = 64,
-    HISTORY = GRAPH_WIDTH / 6, /* seconds */
+    WIDTH = 520,
+    MARGIN = 12,
+    ROW_HEIGHT = 72,
+    HEIGHT = MARGIN + (MOST_BOXES * ROW_HEIGHT),
+    LINE = 20,
+    STATE_LEFT = 100,
+    GRAPH_LEFT = 220,
+    BAR_STEP = 6,
     BAR_WIDTH = 5,
+    HISTORY = 48, /* seconds */
+    GRAPH_WIDTH = HISTORY * BAR_STEP,
+    GRAPH_HEIGHT = 56,
     KILOBYTES_IN_PAGE = 4,
     TICKS_IN_SECOND = 100,
+    PAPER = 0x101828,
+    PANEL = 0x202C44,
+    INK = 0xE8E8F0,
+};
+
+static const uint32_t box_colours[MOST_BOXES] = {
+    0xFFB040, 0x60D080, 0x60B0FF, 0xE080D0, 0xE0E060,
 };
 
 /* How much of the processor each box had in each of the last seconds, the newest last. */
 static uint8_t history[MOST_BOXES][HISTORY];
+static struct window_picture picture;
 
 static void remember(uint32_t number, uint32_t used)
 {
@@ -30,14 +42,21 @@ static void remember(uint32_t number, uint32_t used)
     history[number][HISTORY - 1] = (uint8_t)(used < TICKS_IN_SECOND ? used : TICKS_IN_SECOND);
 }
 
-static void draw_graph(uint32_t number, uint32_t top)
+static void draw_graph(uint32_t number, int32_t top)
 {
-    draw_block(GRAPH_LEFT, top, GRAPH_WIDTH, GRAPH_HEIGHT, COLOUR_PANEL);
-    for (uint32_t i = 0; i < HISTORY; i++) {
-        const uint32_t height = history[number][i] * (uint32_t)GRAPH_HEIGHT / TICKS_IN_SECOND;
+    const struct window_area all = {GRAPH_LEFT, top, GRAPH_WIDTH, GRAPH_HEIGHT};
 
-        draw_block(GRAPH_LEFT + (i * (GRAPH_WIDTH / HISTORY)), top + GRAPH_HEIGHT - height,
-                   BAR_WIDTH, height, (uint8_t)(COLOUR_FIRST_BOX + number));
+    draw_block(&picture, all, PANEL);
+    for (int32_t i = 0; i < HISTORY; i++) {
+        const uint32_t height = history[number][i] * (uint32_t)GRAPH_HEIGHT / TICKS_IN_SECOND;
+        const struct window_area bar = {
+            GRAPH_LEFT + (i * BAR_STEP),
+            top + GRAPH_HEIGHT - (int32_t)height,
+            BAR_WIDTH,
+            height,
+        };
+
+        draw_block(&picture, bar, box_colours[number]);
     }
 }
 
@@ -51,36 +70,53 @@ static const char *describe(const struct box_report *report)
 
 static void draw_box(uint32_t number, const struct box_report *report)
 {
-    const uint32_t top = FIRST_ROW + (number * ROW_HEIGHT);
-    const uint32_t kilobytes = report->pages * KILOBYTES_IN_PAGE;
+    const int32_t top = MARGIN + ((int32_t)number * ROW_HEIGHT);
+    int32_t next;
 
-    draw_block(0, top, GRAPH_LEFT, GRAPH_HEIGHT, COLOUR_PAPER);
-    draw_text(MARGIN, top, report->name, (uint8_t)(COLOUR_FIRST_BOX + number));
-    draw_text(MARGIN + 96, top, describe(report), COLOUR_INK);
-    draw_number(MARGIN, top + 24, report->used, "% of the processor");
-    draw_number(MARGIN, top + 48, kilobytes, " KB of memory");
+    (void)draw_text(&picture, MARGIN, top, report->name, box_colours[number]);
+    (void)draw_text(&picture, STATE_LEFT, top, describe(report), INK);
+    next = draw_number(&picture, MARGIN, top + LINE, report->used, INK);
+    (void)draw_text(&picture, next, top + LINE, "% of the processor", INK);
+    next = draw_number(&picture, MARGIN, top + (2 * LINE), report->pages * KILOBYTES_IN_PAGE, INK);
+    (void)draw_text(&picture, next, top + (2 * LINE), " KB of memory", INK);
     draw_graph(number, top);
+}
+
+static void draw_all(window_t window)
+{
+    static struct box_report reports[MOST_BOXES];
+    const struct window_area all = {0, 0, WIDTH, HEIGHT};
+
+    (void)ask(CALL_LIST, address_of(reports), 0, 0, 0);
+    draw_block(&picture, all, PAPER);
+    for (uint32_t i = 0; i < MOST_BOXES; i++) {
+        remember(i, reports[i].used);
+        draw_box(i, &reports[i]);
+    }
+    (void)window_changed(window, 0);
 }
 
 /* start.S calls this. */
 void monitor_main(void)
 {
-    static struct box_report reports[MOST_BOXES];
+    static const struct window_description description = {
+        .title = "Monitor",
+        .width = WIDTH,
+        .height = HEIGHT,
+        .format = WINDOW_COLOURED,
+    };
+    const window_t window = window_open(&description);
+    struct window_event event;
     uint32_t second = 0;
 
-    draw_start();
-    draw_text(MARGIN, 16, "Pantheon", COLOUR_INK);
-    draw_text(MARGIN, 40, "F11: next box   F12: whole screen   Alt+K: stop a box", COLOUR_INK);
+    (void)window_picture(window, &picture);
     for (;;) {
         const uint32_t now = shared_page()->ticks / TICKS_IN_SECOND;
 
-        if (now != second && ask(CALL_LIST, address_of(reports), 0, 0, 0) >= 0) {
+        if (now != second) {
             second = now;
-            for (uint32_t i = 0; i < MOST_BOXES; i++) {
-                remember(i, reports[i].used);
-                draw_box(i, &reports[i]);
-            }
+            draw_all(window);
         }
-        (void)ask(CALL_WAIT, 0, 0, 0, 0);
+        (void)window_wait_event(&event, 10);
     }
 }

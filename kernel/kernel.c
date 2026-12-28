@@ -1,5 +1,5 @@
 /* Starts the kernel. boot.S has started the processor, with pages. */
-#include "kernel.h"
+#include "desktop.h"
 #include "../../decompile/x86/pc.h"
 
 /* The parts of the boot loader's information that are used here (Multiboot 1). */
@@ -52,11 +52,11 @@ void kernel_main(const struct boot_information *information)
     serial_start();
     boot_load_tables();
     memory_start(size);
-    if (!picture_start()) {
+    if (!screen_start()) {
         log_panic("no video chip that this can use", 0);
     }
     interrupts_begin();
     box_start_all(options);
-    front_choose(1);
+    window_choose_box(&boxes[0]);
     schedule_go_on();
 }

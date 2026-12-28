@@ -39,7 +39,7 @@ static void put_greeting(void)
     put("Panos 1.40 in C, on Pantheon: box ");
     put(number);
     put("\n");
-    put("F11 is for the next box, and F12 for the whole screen\n\n");
+    put("F11 is for the next window, and F12 for the whole screen\n\n");
 }
 
 /* Gives Panos its 16 MB, in the same places as the port does. */

@@ -1,5 +1,5 @@
 /* Boxes: starting them, stopping them, and interrupting them. */
-#include "kernel.h"
+#include "desktop.h"
 
 enum {
     USER_CODE = 0x1B,
@@ -11,12 +11,12 @@ enum {
 
 extern const struct image image_panos;
 extern const struct image image_monitor;
+extern const struct image image_paint;
 
 struct box boxes[MOST_BOXES] = {
-    {.name = "Panos 1", .image = &image_panos},
-    {.name = "Panos 2", .image = &image_panos},
-    {.name = "Panos 3", .image = &image_panos},
-    {.name = "Monitor", .image = &image_monitor},
+    {.name = "Panos 1", .image = &image_panos}, {.name = "Panos 2", .image = &image_panos},
+    {.name = "Panos 3", .image = &image_panos}, {.name = "Monitor", .image = &image_monitor},
+    {.name = "Paint", .image = &image_paint},
 };
 
 struct box *box_current;
@@ -58,7 +58,9 @@ void box_start(struct box *box)
     box->state = BOX_READY;
     if (!space_make(&box->space, box->image, shared)) {
         box_stop(box, STOPPED_NO_MEMORY);
+        return;
     }
+    window_start_box(box);
 }
 
 void box_start_all(const char *options)
@@ -104,6 +106,7 @@ void box_stop(struct box *box, uint32_t reason)
     box->note = 0;
     disc_forget(box);
     pipe_forget(box);
+    window_stop_box(box);
     space_use(0);
     space_destroy(&box->space);
     log_line(box, "stopped", 7);
@@ -146,13 +149,15 @@ void box_wake_all(void)
 
 void box_list(struct box_report *reports)
 {
+    const struct window *front = window_in_front();
+
     for (uint32_t i = 0; i < MOST_BOXES; i++) {
         const struct box *box = &boxes[i];
         struct box_report report = {
             .state = box->state,
             .used = box->used_last,
             .pages = box->space.pages,
-            .in_front = box == front,
+            .in_front = front && box == front->box,
             .reason = box->reason,
         };
 

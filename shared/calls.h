@@ -15,18 +15,20 @@
 
 enum {
     CALL = 0x80, /* the interrupt */
-    MOST_BOXES = 4,
+    MOST_BOXES = 5,
     PAGE_SIZE = 4096,
 };
 
 /* ---- Memory ---- */
 
 /* A box can use any address below BOX_MEMORY_END. The kernel gives it a page of zeros when it first
-   touches one. The page that it shares with the kernel is above that. */
+   touches one. What it shares with the kernel is above that, and so are its windows' pictures. */
 enum {
     BOX_IMAGE = 0x1000000, /* below this is all for Panos and its programs */
     BOX_MEMORY_END = 0x3000000,
     BOX_SHARED = 0x3400000,
+    BOX_WINDOWS = 0x10000000,
+    WINDOW_ROOM = 0x800000, /* for each window, so the first is at BOX_WINDOWS */
 };
 
 /* An image begins with this. The program before "data" can only be read. */
@@ -40,7 +42,8 @@ struct image {
     uint32_t interrupt; /* where the kernel interrupts it, or 0 for never */
     uint32_t stack;     /* the first address after its stack */
     uint32_t data;
-    uint32_t end; /* of what is in the image. Zeros follow */
+    uint32_t end;         /* of what is in the image. Zeros follow */
+    uint32_t has_picture; /* whether the kernel should show the picture in struct shared */
 };
 
 /* ---- Interrupts ---- */
@@ -78,7 +81,8 @@ struct shared {
     volatile uint32_t key_out;
     volatile uint8_t keys[KEY_QUEUE_SIZE];
 
-    /* What the box shows: a colour for each number, as 16_RRGGBB, and a byte for each dot. */
+    /* What a box with "has_picture" shows: a colour for each number, as 16_RRGGBB, and a byte for
+     * each dot. */
     volatile uint32_t colours[COLOUR_COUNT];
     uint8_t picture[PICTURE_WIDTH * PICTURE_HEIGHT_SHOWN];
 
@@ -109,6 +113,17 @@ enum call {
     CALL_PIPE_WRITE, /* returns how many went in, or an error:   pipe, from, length */
     CALL_PIPE_COUNT, /* returns how many bytes can be read now:   pipe */
     CALL_PIPE_CLOSE, /* pipe, whether it is the end that writes */
+
+    /* These have the types in windows/window.h, whose procedures say what they do. */
+    CALL_WINDOW_OPEN,    /* struct window_description * */
+    CALL_WINDOW_CLOSE,   /* window */
+    CALL_WINDOW_TITLE,   /* window, char[WINDOW_TITLE_SIZE] */
+    CALL_WINDOW_CHOOSE,  /* window */
+    CALL_WINDOW_PICTURE, /* window, struct window_picture * */
+    CALL_WINDOW_CHANGED, /* window, struct window_area * */
+    CALL_WINDOW_COLOUR,  /* window, number, colour */
+    CALL_WINDOW_SIZE,    /* window, width, height */
+    CALL_WINDOW_EVENT,   /* takes one, and returns 1, or 0:   struct window_event * */
 
     CALL_LIST, /* describes the boxes:   struct box_report[MOST_BOXES] */
     CALL_COUNT,

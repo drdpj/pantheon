@@ -1,6 +1,6 @@
 /* The calls that boxes make. calls.h says what each does. A box can give any arguments at all, so
    each piece of its memory is checked before the kernel uses it. */
-#include "kernel.h"
+#include "desktop.h"
 #include "../../decompile/x86/pc.h"
 
 enum {
@@ -60,11 +60,19 @@ static int32_t list_call(struct box *box, const struct arguments *is)
     return 0;
 }
 
+/* The box can be null, for silence. */
+void sound_play_for(const struct box *box)
+{
+    hardware_play(box ? box->note : 0);
+}
+
 static int32_t play_call(struct box *box, const struct arguments *is)
 {
+    const struct window *front = window_in_front();
+
     box->note = is->a;
-    if (box == front) {
-        hardware_play(is->a);
+    if (front && front->box == box) {
+        sound_play_for(box);
     }
     return 0;
 }
@@ -164,8 +172,14 @@ void calls_obey(struct box *box)
     const struct registers *registers = &box->registers;
     const uint32_t number = registers->eax;
     const struct arguments is = {registers->ebx, registers->ecx, registers->edx, registers->esi};
-    const bool is_for_device = number >= CALL_DISC_SIZE && number <= CALL_PIPE_CLOSE;
+    int32_t result;
 
-    box->registers.eax =
-        (uint32_t)(is_for_device ? device_call(box, number, &is) : box_call(box, number, &is));
+    if (number >= CALL_WINDOW_OPEN && number <= CALL_WINDOW_EVENT) {
+        result = window_call(box, number, is.a, is.b, is.c);
+    } else if (number >= CALL_DISC_SIZE && number <= CALL_PIPE_CLOSE) {
+        result = device_call(box, number, &is);
+    } else {
+        result = box_call(box, number, &is);
+    }
+    box->registers.eax = (uint32_t)result;
 }

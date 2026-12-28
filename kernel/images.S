@@ -9,3 +9,7 @@ image_panos:
 image_monitor:
         .incbin "monitor.bin"
         .balign 4096
+        .globl image_paint
+image_paint:
+        .incbin "paint.bin"
+        .balign 4096

@@ -1,14 +1,14 @@
-/* The box in front has the keyboard and the speaker. The kernel keeps a few keys for itself:
+/* The keyboard. What is typed goes to the window in front. The kernel keeps a few keys for itself:
 
-     F11             bring the next box to the front
-     Alt with 1 to 4 bring that box to the front
-     F12             give the front box the whole screen, or show all of them
+     F11             bring the window at the back to the front
+     Alt with 1 to 5 bring that box to the front
+     F12             give the front box's picture the whole screen, or stop that
      Alt with K      stop the front box
      Return          start the front box again, if it has stopped
 
-   Everything else goes to the box as the keyboard sent it. */
-#include "kernel.h"
-#include "../../decompile/hardware/hardware.h"
+   A program with windows of its own gets an event for each key. A box with Panos gets the bytes
+   that the keyboard sent, as a PC would. */
+#include "desktop.h"
 
 /* The codes that the keyboard sends. The top bit is set when the key is let go. */
 enum {
@@ -25,7 +25,7 @@ enum {
     KEY_F12 = 0x58,
 };
 
-struct box *front;
+/* ---- Boxes that have a keyboard of their own ---- */
 
 /* Puts a code in the box's queue. The box could have changed the numbers there, so they are only
    used within the queue. */
@@ -61,44 +61,54 @@ static void send(struct box *box, bool is_extended, uint8_t code)
     put(box, code);
 }
 
-/* A key that is held down now will be let go when another box is in front. So this box is told
-   first that it has been. */
-static void release_keys(struct box *box)
+/* A program that has windows knows that it has lost the keyboard, so this is only for the others.
+ */
+void front_release_keys(struct box *box)
 {
+    if (box->image->has_picture == 0 || box->state == BOX_STOPPED) {
+        return;
+    }
     send(box, false, KEY_LEFT_SHIFT | RELEASED);
     send(box, false, KEY_RIGHT_SHIFT | RELEASED);
     send(box, false, KEY_CONTROL | RELEASED);
     send(box, true, KEY_CONTROL | RELEASED);
 }
 
-/* Brings a box to the front, by its number from 1. */
-void front_choose(uint32_t number)
+/* ---- Keys ---- */
+
+/* A key for a program's own window. The program works out which character it is. */
+static void tell(const struct window *window, bool is_extended, uint8_t code)
 {
-    if (front) {
-        release_keys(front);
-    }
-    front = &boxes[number - 1];
-    hardware_play(front->note);
-    picture_forget();
+    const bool is_down = (code & RELEASED) == 0;
+    const uint32_t key = (code & ~(uint32_t)RELEASED) | (is_extended ? RELEASED : 0u);
+    const struct window_event event = {
+        .kind = WINDOW_KEY,
+        .is.key = {.code = key, .is_down = is_down},
+    };
+
+    events_add(window, event, !is_down);
 }
 
 /* Does what a key of the kernel's own is for. Returns false if it is any other. */
 static bool obey_key(uint8_t key, bool alt_is_down)
 {
+    const struct window *window = window_in_front();
+    struct box *box = window ? window->box : 0;
+
     if (key == KEY_F11) {
-        front_choose((((uint32_t)(front - boxes) + 1) % MOST_BOXES) + 1);
+        window_choose_next();
     } else if (key == KEY_F12) {
-        picture_change_view();
+        screen_change_view();
     } else if (alt_is_down && key >= KEY_1 && key < KEY_1 + MOST_BOXES) {
-        front_choose((uint32_t)(key - KEY_1) + 1);
-    } else if (alt_is_down && key == KEY_K) {
-        if (front->state != BOX_STOPPED) {
-            box_stop(front, STOPPED_BY_USER);
+        window_choose_box(&boxes[key - KEY_1]);
+    } else if (alt_is_down && key == KEY_K && box) {
+        if (box->state != BOX_STOPPED) {
+            box_stop(box, STOPPED_BY_USER);
         }
-    } else if (front->state == BOX_STOPPED && key == KEY_ENTER) {
-        box_start(front);
+    } else if (box && box->state == BOX_STOPPED && key == KEY_ENTER) {
+        box_start(box);
     } else {
-        return front->state == BOX_STOPPED;
+        return !box || box->state == BOX_STOPPED;
     }
     return true;
 }
@@ -120,6 +130,14 @@ void front_key(uint8_t code)
     if (!is_extended && obey_key(code, alt_is_down)) {
         return;
     }
-    send(front, is_extended, code);
-    schedule_prefer(front);
+    const struct window *window = window_in_front();
+    if (!window) {
+        return;
+    }
+    if (window->is_whole) {
+        send(window->box, is_extended, code);
+    } else {
+        tell(window, is_extended, code);
+    }
+    schedule_prefer(window->box);
 }
