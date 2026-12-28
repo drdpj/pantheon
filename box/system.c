@@ -1,0 +1,93 @@
+/* Starts Panos in a box. This takes the place of decompile/system/system.c, which starts it on a
+   machine of its own. It leaves out the tests and the small prompt, and adds "pipe:". */
+#include "box.h"
+#include "pc.h"
+#include "../../decompile/io/io_processor.h"
+#include "../../decompile/io/io_screen.h"
+#include "../../decompile/panos/command.h"
+#include "../../decompile/panos/port_devices.h"
+#include "../../decompile/panos/program_private.h"
+#include "../../decompile/panos/random.h"
+#include "../../decompile/panos/store_device.h"
+#include "../../decompile/programs/running.h"
+#include "../../decompile/system/programs.h"
+#include "../shared/ask.h"
+
+enum {
+    KILOBYTE = 1024,
+    MEGABYTE = 1024 * KILOBYTE,
+    MODULES_START = 4 * KILOBYTE,
+    MODULES_END = 64 * KILOBYTE,
+    HEAP_START = MEGABYTE,
+    STACK_TOP = (16 * MEGABYTE) - 256,
+    GLOBAL_STRINGS_SIZE = 4 * KILOBYTE,
+};
+
+_Noreturn void box_main(void); /* NOLINT(misc-use-internal-linkage) */
+
+static void put(const char *s)
+{
+    for (; *s; s++) {
+        Console_Put((uint8_t)*s);
+    }
+}
+
+static void put_greeting(void)
+{
+    const char number[] = {(char)('0' + shared_page()->number), 0};
+
+    put("Panos 1.40 in C, on Pantheon: box ");
+    put(number);
+    put("\n");
+    put("F11 is for the next box, and F12 for the whole screen\n\n");
+}
+
+/* Gives Panos its 16 MB, in the same places as the port does. */
+static void start_store(void)
+{
+    running_set_stack(STACK_TOP);
+    Store_Initialise(MODULES_START, MODULES_END, HEAP_START, STACK_TOP);
+}
+
+/* Runs Panos's own prompt, again and again. If there is no "!Panos" to say where programs are, they
+   are in the working directory and in the image. */
+_Noreturn static void run_prompt(void)
+{
+    static const char name[] = "CLI$Path";
+    static const char path[] = "@,pc:";
+
+    (void)GlobalString_SetGlobalString(name, sizeof name - 1, path, sizeof path - 1);
+    (void)Program_SetKnownCommandsPath(path, sizeof path - 1);
+    for (;;) {
+        Command_Initialise();
+        (void)Command_Main();
+    }
+}
+
+/* start.S calls this. The order matters: each needs some of those before it. */
+void box_main(void)
+{
+    io_start();
+    io_vdu_start();
+    keyboard_start();
+    hardware_allow_interrupts();
+    Error_Initialise();
+    start_store();
+    IO_Initialise();
+    Error_LoadTexts();
+    GlobalString_Initialise(GLOBAL_STRINGS_SIZE);
+    programs_start();
+    Random_Initialise();
+    Program_Initialise();
+    /* An error is reported with the modules of the program, so there must be room for some. */
+    (void)Loader_PushEnvironment();
+    pc_device_start();
+    (void)StoreDevice_Start();
+    Ports_Start();
+    pipe_device_start();
+    clock_start();
+    discs_start();
+    Device_ResetConsole();
+    put_greeting();
+    run_prompt();
+}

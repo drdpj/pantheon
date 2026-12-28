@@ -1,0 +1,7 @@
+# The layout of the Python scripts. lint.sh applies it.
+line-length = 100
+[format]
+quote-style = "preserve"
+line-ending = "lf"
+[lint]
+ignore = ["SIM905"] # a string of flags is easier to read than a list of them

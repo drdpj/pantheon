@@ -1,0 +1,110 @@
+"""Runs Pantheon in QEMU, presses its keys, and reads the text on each box's screen.
+
+The other programs here use it. The port's typist.py does most of the work. The kernel's symbols say where the text of each
+box is, so the kernel must be beside the file that build.py linked it from.
+"""
+
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent.parent / 'decompile/tests'))
+sys.path.insert(0, str(HERE.parent.parent / 'decompile/tests/disc'))
+import blank
+import typist
+
+KERNEL_BASE = 0xC0000000
+PAGE = 4096
+# These follow struct shared, in shared/calls.h.
+COLOURS = 16 + 64 + 8 + 64
+CELLS = COLOURS + 4 * 256 + 640 * 512
+SHARED = CELLS + 32 * 80 * 2 + 8
+
+
+def symbol(kernel, name):
+    """The physical address of something in the kernel."""
+    listing = subprocess.run(
+        ['nm', pathlib.Path(kernel).with_suffix('.exe')], check=True, capture_output=True, text=True
+    ).stdout
+    return int(re.search(rf'^([0-9a-f]+) \w {name}$', listing, re.MULTILINE)[1], 16) - KERNEL_BASE
+
+
+class Screen(typist.Typist):
+    """Types at the box in front. "box" is the one whose text the checks look at."""
+
+    def __init__(self, kernel, drives=(), options=()):
+        self.shares = symbol(kernel, 'shares')
+        self.box = 1
+        os.environ.pop('PI', None)
+        super().__init__(kernel, drives, words='', options=['-m', '256', *options])
+
+    def share(self, box):
+        """Where a box's shared memory is."""
+        return self.shares + (box - 1) * ((SHARED + PAGE - 1) // PAGE * PAGE)
+
+    def words(self, place, count):
+        line = self.ask(f'xp /{count}wx {place}').splitlines()[1]
+        return [int(x, 16) for x in line.split(':')[1].split()]
+
+    def cells(self, rows=25):
+        place = self.share(self.box) + CELLS
+        return [
+            int(x, 16)
+            for line in self.ask(f'xp /{rows * 80}hx {place}').splitlines()
+            if re.match(r'[0-9a-f]+: 0x', line)
+            for x in line.split(':')[1].split()
+        ]
+
+    def cursor(self):
+        """The row and column."""
+        column, row = self.words(self.share(self.box) + SHARED - 8, 2)
+        return row, column
+
+    def choose(self, number):
+        """Bring a box to the front."""
+        self.press(f'alt-{number}')
+        self.box = number
+
+    def shows(self, text):
+        return lambda: any(text in r for r in self.rows())
+
+    def is_ready(self):
+        rows = [r for r in self.rows() if r]
+        return rows[-1:] == ['->']
+
+    def obey(self, command, seconds=20):
+        """Type a command, and wait for the next prompt."""
+        self.type(command)
+        self.wait(
+            f'typing {command}', lambda: self.rows()[self.cursor()[0]].endswith(f'-> {command}')
+        )
+        self.press('ret')
+        self.wait(command, lambda: command not in self.rows()[-1] and self.is_ready(), seconds)
+
+    def has_stopped(self, box):
+        """The kernel then gives the picture two colours of its own."""
+        return self.words(self.share(box) + COLOURS, 2) == [0x400000, 0xFFFFFF]
+
+    def picture(self, path):
+        """Keep a picture of the whole screen."""
+        self.ask(f'screendump {pathlib.Path(path).as_posix()} -f png')
+
+
+def disc_with(folder, name, files):
+    """Make a FAT disc with some files, one of which is Acorn's disc. Returns the same as new_disc."""
+    acorn = (HERE.parent.parent / 'decompile/discs/panos-1.40.dat').read_bytes()
+    disc = pathlib.Path(folder) / f'{name}.img'
+    files = {**files, 'panos.dat': acorn}
+    disc.write_bytes(blank.fat16_with(files, clusters=65000, root_sectors=16))
+    return f'file={disc.as_posix()},format=raw'
+
+
+def new_disc(folder, name):
+    """Copy Acorn's disc, as nothing may change the port's own. Returns what QEMU wants for a drive."""
+    disc = pathlib.Path(folder) / f'{name}.dat'
+    shutil.copy(HERE.parent.parent / 'decompile/discs/panos-1.40.dat', disc)
+    return f'file={disc.as_posix()},format=raw'

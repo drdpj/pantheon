@@ -1,0 +1,165 @@
+/* What the kernel and the programs in its boxes agree on.
+
+   A box is a program with memory of its own. It asks the kernel for things with interrupt CALL: the
+   number of the call goes in EAX, and up to four arguments in EBX, ECX, EDX and ESI. The result
+   comes back in EAX.
+
+   The kernel also interrupts a box, as a PC interrupts a kernel. It puts the same words on the
+   box's stack that the processor would, and goes on at the entry that the box's image names. The
+   box ends that with an ordinary IRET. */
+#ifndef CALLS_H
+#define CALLS_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+enum {
+    CALL = 0x80, /* the interrupt */
+    MOST_BOXES = 4,
+    PAGE_SIZE = 4096,
+};
+
+/* ---- Memory ---- */
+
+/* A box can use any address below BOX_MEMORY_END. The kernel gives it a page of zeros when it first
+   touches one. The page that it shares with the kernel is above that. */
+enum {
+    BOX_IMAGE = 0x1000000, /* below this is all for Panos and its programs */
+    BOX_MEMORY_END = 0x3000000,
+    BOX_SHARED = 0x3400000,
+};
+
+/* An image begins with this. The program before "data" can only be read. */
+enum {
+    IMAGE_MAGIC = 0x786F4250,
+};
+
+struct image {
+    uint32_t magic;
+    uint32_t start;     /* where the program begins */
+    uint32_t interrupt; /* where the kernel interrupts it, or 0 for never */
+    uint32_t stack;     /* the first address after its stack */
+    uint32_t data;
+    uint32_t end; /* of what is in the image. Zeros follow */
+};
+
+/* ---- Interrupts ---- */
+
+/* 0 to 31 are the processor's exceptions, with its own numbers. */
+enum {
+    INTERRUPT_TIMER = 32, /* a hundredth of a second, or more, has gone */
+    INTERRUPT_KEY = 33,   /* there is something in the queue of keys */
+};
+
+/* ---- What a box shares with the kernel ---- */
+
+enum {
+    PICTURE_WIDTH = 640,
+    PICTURE_HEIGHT_SHOWN = 512,
+    TEXT_COLUMNS = 80,
+    TEXT_ROWS = 32,
+    KEY_QUEUE_SIZE = 64,
+    COLOUR_COUNT = 256,
+    OPTIONS_SIZE = 64,
+};
+
+struct shared {
+    /* Whether the box can be interrupted. Exceptions happen all the same. If the kernel would have
+       interrupted it, but may not, it sets "is_held". The box then makes a CALL_DELIVER once it
+       allows interrupts again. */
+    volatile uint32_t allowed;
+    volatile uint32_t is_held;
+    volatile uint32_t ticks; /* hundredths of a second since the start */
+    uint32_t number;         /* of the box, from 1 */
+    char options[OPTIONS_SIZE];
+
+    /* What the keyboard has sent. The kernel puts bytes in, and the box takes them out. */
+    volatile uint32_t key_in;
+    volatile uint32_t key_out;
+    volatile uint8_t keys[KEY_QUEUE_SIZE];
+
+    /* What the box shows: a colour for each number, as 16_RRGGBB, and a byte for each dot. */
+    volatile uint32_t colours[COLOUR_COUNT];
+    uint8_t picture[PICTURE_WIDTH * PICTURE_HEIGHT_SHOWN];
+
+    /* The text in the picture, for programs that test the system. */
+    volatile uint16_t cells[TEXT_ROWS * TEXT_COLUMNS];
+    volatile uint32_t cursor_x;
+    volatile uint32_t cursor_y;
+};
+
+/* ---- Calls ---- */
+
+enum call {
+    CALL_DELIVER = 0, /* nothing, but any interrupt that was held can happen now */
+    CALL_WAIT,        /* waits until something has happened */
+    CALL_STOP,        /* ends the box */
+    CALL_LOG,         /* writes a line to the serial port:   text, length */
+    CALL_DATE,        /* the date and time:   struct calls_date * */
+    CALL_PLAY,        /* a note, if the box is the one in front:   cycles a second, or 0 */
+
+    CALL_DISC_SIZE,   /* returns how many blocks of 512 bytes a disc has:   disc */
+    CALL_DISC_READ,   /* returns 1, or 0 if it fails:   disc, block, count, to */
+    CALL_DISC_WRITE,  /* the same, with from */
+    CALL_DISC_LOCK,   /* returns how often the discs have changed, or LATER if a box has them */
+    CALL_DISC_UNLOCK, /* returns the same number:   whether they have been changed now */
+
+    CALL_PIPE_OPEN,  /* returns a pipe, or an error:   name, length, whether to write */
+    CALL_PIPE_READ,  /* returns how many bytes there were, or an error:   pipe, to, room */
+    CALL_PIPE_WRITE, /* returns how many went in, or an error:   pipe, from, length */
+    CALL_PIPE_COUNT, /* returns how many bytes can be read now:   pipe */
+    CALL_PIPE_CLOSE, /* pipe, whether it is the end that writes */
+
+    CALL_LIST, /* describes the boxes:   struct box_report[MOST_BOXES] */
+    CALL_COUNT,
+};
+
+enum {
+    DISC_MOST_BLOCKS = 32, /* in one call, as nothing else goes on during it */
+};
+
+/* Negative results. */
+enum {
+    LATER = -1,          /* wait, and ask again */
+    PIPE_ENDED = -2,     /* all has been read, and the writer has closed it */
+    PIPE_BROKEN = -3,    /* the reader has closed it */
+    PIPE_IN_USE = -4,    /* another stream has this end */
+    PIPE_NO_ROOM = -5,   /* there are too many pipes */
+    CALL_REFUSED = -100, /* the arguments make no sense */
+};
+
+enum {
+    PIPE_NAME_SIZE = 32,
+};
+
+struct calls_date {
+    uint32_t year; /* from 1900 */
+    uint32_t month;
+    uint32_t day;
+    uint32_t hour;
+    uint32_t minute;
+    uint32_t second;
+};
+
+enum box_state {
+    BOX_STOPPED, /* it ended, or the kernel ended it */
+    BOX_READY,   /* it can go on, or is going on now */
+    BOX_WAITING,
+};
+
+struct box_report {
+    char name[16];
+    uint32_t state;
+    uint32_t used;  /* how much of the last second it had, in hundredths */
+    uint32_t pages; /* of memory */
+    uint32_t in_front;
+    uint32_t reason; /* for one that has stopped: the exception, or STOPPED_ITSELF */
+};
+
+enum {
+    STOPPED_ITSELF = 256,
+    STOPPED_BY_USER,
+    STOPPED_NO_MEMORY,
+};
+
+#endif

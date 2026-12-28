@@ -1,0 +1,84 @@
+# Pantheon
+
+A small operating system for a PC, which runs several copies of Panos at once, and other programs beside them. Each has a **box**: memory of its own, a picture, and a share of the processor. A box that goes wrong doesn't disturb the others.
+
+It is an experiment, made in an evening. **It has only been run in QEMU.** The name is a place for all the gods, and can be changed.
+
+- It has a kernel of its own, with pre-emptive multitasking and protected memory.
+- The Panos in each box is the C port in `../decompile`, with its interpreter for programs in 32016 code. Acorn's own programs run unchanged.
+- `pipe:` joins a program in one box to a program in another.
+- All the boxes use the same discs, safely.
+
+![Three copies of Panos, and the monitor](docs/pantheon.png)
+
+## Trying it
+
+The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `43efdde`:
+
+```
+git clone https://github.com/drdpj/panos decompile
+git clone https://github.com/drdpj/pantheon
+cd pantheon
+python build.py
+try.cmd
+```
+
+`build.py` needs gcc for x86, and the port in `../decompile`. `try.cmd` makes a copy of Acorn's disc the first time, and uses that.
+
+| Key | Does |
+|---|---|
+| F11 | Brings the next box to the front, which gives it the keyboard |
+| Alt with 1 to 4 | Brings that box to the front |
+| F12 | Gives the front box the whole screen, or shows all four |
+| Alt+K | Stops the front box |
+| Return | Starts it again, if it has stopped |
+
+There are three boxes with Panos. The fourth has the monitor, a program that has nothing to do with Panos and shows what each box is doing.
+
+To see programs talk to each other, type this in box 1. It waits:
+
+```
+pc:type pipe:news
+```
+
+Then in box 2:
+
+```
+cat adfs::0.$.PanosTests -output pipe:news
+```
+
+## How it works
+
+| Folder | Has |
+|---|---|
+| `kernel/` | The kernel. `kernel.h` says what is in each file |
+| `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 17 calls |
+| `box/` | What joins the port to the kernel, in place of its `x86/` |
+| `monitor/` | The monitor, which is also an example of a small program |
+| `windows/`, [docs/windows.md](docs/windows.md) | A sketch of how programs could have windows. None of it works yet |
+| `tests/` | The tests: see below |
+
+**Boxes.** A box thinks that it is a PC with only itself on it. The kernel interrupts it for the timer and for keys, as a PC would, and it goes on from there. So the port needed no changes. Pages of memory come when a box first touches them, so a Panos that isn't doing much has about 300 KB, though it could use 48 MB.
+
+**Turns.** A box has the processor until the next hundredth of a second, or until it waits. The box in front goes first when a key is pressed. The kernel itself is never interrupted while it works.
+
+**Discs.** Each Panos has a filing system of its own, which remembers parts of the disc. For each thing that it does with a file, it takes a lock. If another box has changed the disc since, it forgets what it remembered.
+
+**Pipes.** A pipe holds 32 KB. A reader waits for more, and a writer waits for room. Once the writer has closed its end, the reader gets to the end of the file.
+
+## What isn't here
+
+- Windows, a mouse, or a filing system of its own.
+- The Raspberry Pi. The kernel is for x86, though little of `box/` is.
+- The printer and `rs423:`. What is written to them is lost.
+- **Files that are open in another box.** A box can delete a file that another is reading. The disc stays whole, but the other program gets an error.
+- **Fair shares of the disc.** A program that took the lock and kept it would stop the others from using files. Panos never does that.
+- `copy` can't write to a pipe with the name that it is given, as it takes `pipe:x` for a directory. Use `-output pipe:x`, which most of Acorn's programs have. The prompt's own commands, such as `.help`, don't.
+
+## Tests
+
+`sh tests/run.sh ../build/pantheon` runs them all at once, in about a minute. They type at the boxes in QEMU and read the screens. One of them, the rogue, makes calls with nonsense in them and tries what only a kernel may do, while the others must go on. `sh lint.sh` checks the code against the port's [STYLE.md](../decompile/STYLE.md).
+
+## Licence
+
+The new code is MIT, like the port's: see [LICENSE](LICENSE). The kernel and the monitor also have the BBC Micro's character shapes, from `../decompile/io/io_shapes.h`, which says where those are from.
