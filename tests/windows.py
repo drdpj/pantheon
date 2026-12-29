@@ -9,7 +9,7 @@ from screen import Screen, new_disc
 kernel, folder = sys.argv[1:3]
 # Colours of the kernel's, in frame.c, and of the paint program's.
 FRONT, OTHER, WHITE, RED = 0xFFC040, 0x445068, 0xFFFFFF, 0xD02020
-PAINT = (1100, 180)  # where its picture begins, from window.c
+PAINT = (1040, 180)  # where its picture begins, from window.c
 WIDTH, HEIGHT = 480, 360
 
 
@@ -68,7 +68,7 @@ with Screen(kernel, [new_disc(folder, 'windows')]) as t:
     t.wait('it is clear', shows(left + 150, top + 100, WHITE))
     mouse.click(left + 360 - 8, top - 10)
     t.wait('it has stopped', lambda: t.has_stopped(5))
-    t.press('ret')
+    mouse.click(1568, 288)  # its tile in the dock
     t.wait('it starts again', lambda: not t.has_stopped(5))
     t.wait('with a new window', shows(PAINT[0] + 200, PAINT[1] + 200, WHITE))
 
@@ -102,7 +102,7 @@ with Screen(kernel, [new_disc(folder, 'windows')]) as t:
     x, y = places[0]
     at = (max(x, 0) + 60, y - 10)
     mouse.drag(at, (at[0], 1023))
-    mouse.drag((at[0], 1010), (at[0], 500))
+    mouse.drag((at[0], 946), (at[0], 500))
     t.wait('it came back', shows(at[0] + 100, 500, FRONT, OTHER))
     t.obey('pc:echo the end')
 t.report()

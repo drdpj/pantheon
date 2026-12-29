@@ -71,6 +71,18 @@ static void draw_own(const struct window *window, uint32_t x, uint32_t y, uint32
     }
 }
 
+uint32_t picture_dot(const struct window *window, uint32_t x, uint32_t y)
+{
+    uint32_t dot = EMPTY_COLOUR;
+
+    if (window->is_whole) {
+        draw_dots(window, picture_line(window->box, y) + x, 1, &dot);
+    } else {
+        draw_own(window, x, y, 1, &dot);
+    }
+    return dot;
+}
+
 /* Three lines in the corner say that it can be pulled. */
 static void draw_grip(const struct window *window, int32_t down, int32_t from, int32_t to,
                       uint32_t *row)
@@ -143,11 +155,16 @@ static void look_at(const struct window *window)
 
     if (take(copies[number].colours, shared->colours, COLOUR_COUNT)) {
         window_redraw(window);
+        tile_changed(window);
     }
     for (int32_t y = 0; y < PICTURE_HEIGHT_SHOWN; y++) {
         const bool is_changed =
             take(copies[number].lines[y], from + (y * WORDS_IN_LINE), WORDS_IN_LINE);
 
+        if (is_changed && window->is_small) {
+            tile_changed(window);
+            continue;
+        }
         /* Lines that follow each other make one area. */
         if (is_changed && changed.bottom != window->top + y) {
             screen_changed(changed);
@@ -165,6 +182,11 @@ void picture_look(void)
     const struct window *window;
 
     for (uint32_t depth = 0; (window = window_at_depth(depth)); depth++) {
+        if (window->is_whole) {
+            look_at(window);
+        }
+    }
+    for (uint32_t i = 0; (window = window_tile(i)); i++) {
         if (window->is_whole) {
             look_at(window);
         }

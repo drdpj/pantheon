@@ -61,29 +61,43 @@ const uint8_t *space_find(const struct space *space, uint32_t address);
 
 /* ---- box.c ---- */
 
+/* No order of these is the best for every processor.
+   NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) */
 struct box {
     struct registers registers;
     struct float_state floats;
     struct space space;
     struct shared *shared;
-    const char *name;
     const struct image *image;
+    char name[16];
+    enum box_program program;
     enum box_state state;
-    uint32_t reason; /* why it stopped */
-    bool has_tick;   /* interrupts that it hasn't had yet */
-    bool has_key;
-    bool is_woken;      /* something else has happened that it may be waiting for */
+    uint32_t reason;    /* why it stopped */
     uint32_t used;      /* ticks in this second */
     uint32_t used_last; /* and in the last */
     uint32_t note;      /* that it is playing */
+    bool has_picture;   /* the kernel shows the picture in "shared" */
+    bool has_tick;      /* interrupts that it hasn't had yet */
+    bool has_key;
+    bool is_wanted; /* the user has asked for it, so its first window may come to the front */
+    bool is_woken;  /* something else has happened that it may be waiting for */
 };
 
 extern struct box boxes[MOST_BOXES];
 extern struct box *box_current; /* null if the kernel has nothing to do */
 
 void box_start_all(const char *options);
+/* Starts the program that the box had again. */
 void box_start(struct box *box);
+/* Starts a program in a free box. Returns the box's number, from 1, or CALL_NO_ROOM. */
+int32_t box_start_new(enum box_program program, const char *command, uint32_t length,
+                      bool is_wanted);
+/* Ends what is in the box. If that is a program without a picture that ended by itself, the box is
+   free. If not, it says why it stopped, until the user closes it. */
 void box_stop(struct box *box, uint32_t reason);
+/* Stops it if need be, and takes it away. */
+void box_close(struct box *box);
+void box_tick(void);
 /* Has the box go on at its interrupt entry. Stops the box if it can't. */
 void box_interrupt(struct box *box, uint32_t number, uint32_t error);
 /* Has a waiting box look again. */

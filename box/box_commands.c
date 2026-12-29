@@ -23,7 +23,10 @@ static void show_help(const char *argument)
         "  pipe:NAME joins a program in one box to a program in another.",
         "  To try things: .swd adfs::0.$.PanosTests, then cat",
         "",
-        "KEYS: F11 next window   F12 whole screen   Alt+1 to Alt+5 choose a box",
+        "THE DOCK, on the right: a click shows a program or starts it, and the right button",
+        "  starts another. In Files, a double click opens something.",
+        "",
+        "KEYS: F11 next window   F12 whole screen   Alt+1 to Alt+7 choose a box",
         "  Alt+K stops the front box, and Return starts it again. Escape stops a program",
     };
 

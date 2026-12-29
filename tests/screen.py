@@ -29,7 +29,8 @@ PAGE = 4096
 # These follow struct shared, in shared/calls.h.
 COLOURS = 16 + 64 + 8 + 64
 CELLS = COLOURS + 4 * 256 + 640 * 512
-SHARED = CELLS + 32 * 80 * 2 + 8
+CURSOR = CELLS + 32 * 80 * 2
+SHARED = CURSOR + 8 + 4 + 4 + 512
 
 
 def symbol(kernel, name):
@@ -51,9 +52,11 @@ def loadable(kernel):
 
 
 class Screen(typist.Typist):
-    """Types at the box in front. "box" is the one whose text the checks look at."""
+    """With the option "all", the kernel starts three boxes with Panos, the monitor and the paint program.
 
-    def __init__(self, kernel, drives=(), options=(), pointer='usb-tablet'):
+    Types at the box in front. "box" is the one whose text the checks look at."""
+
+    def __init__(self, kernel, drives=(), options=(), pointer='usb-tablet', words='all'):
         self.shares = symbol(kernel, 'shares')
         self.box = 1
         self.folder = tempfile.gettempdir()
@@ -61,7 +64,7 @@ class Screen(typist.Typist):
         # A PC has a mouse, and a Pi has only what is plugged in, which "pointer" is for.
         usual = ['-device', pointer] if PI else ['-m', '256']
         options = [*usual, *self.mouse.options, *options]
-        super().__init__(loadable(kernel), drives, words='', options=options)
+        super().__init__(loadable(kernel), drives, words=words, options=options)
 
     def __enter__(self):
         super().__enter__()
@@ -87,7 +90,7 @@ class Screen(typist.Typist):
 
     def cursor(self):
         """The row and column."""
-        column, row = self.words(self.share(self.box) + SHARED - 8, 2)
+        column, row = self.words(self.share(self.box) + CURSOR, 2)
         return row, column
 
     def choose(self, number):

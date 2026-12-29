@@ -17,3 +17,7 @@ image_monitor:
 image_paint:
         .incbin "paint.bin"
         .balign 4096
+        .globl image_desk
+image_desk:
+        .incbin "desk.bin"
+        .balign 4096

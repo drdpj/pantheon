@@ -41,6 +41,9 @@ static int32_t open_window(struct box *box, uint32_t address)
         return CALL_REFUSED;
     }
     copy_bytes(&is, pointer(address), sizeof is);
+    if (box->program != PROGRAM_DESK) {
+        is.flags &= ~(uint32_t)WINDOW_IS_DOCK;
+    }
     if (!is_good_size(is.width, is.height)) {
         return WINDOW_BAD_SIZE;
     }
@@ -125,6 +128,10 @@ static int32_t show_change(struct window *window, uint32_t address)
     if (is.left < 0 || is.top < 0 || is.left > WINDOW_WIDEST || is.top > WINDOW_HIGHEST ||
         is.width > WINDOW_WIDEST || is.height > WINDOW_HIGHEST) {
         return WINDOW_BAD_SIZE;
+    }
+    if (window->is_small) {
+        tile_changed(window);
+        return 0;
     }
     if (!window->is_shown) {
         window_show(window);

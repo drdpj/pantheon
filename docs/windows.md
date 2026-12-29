@@ -4,7 +4,7 @@
 
 ## Two kinds of window
 
-- **A program's own.** It opens as many as it likes, up to 16, of any size from 64 by 64 to 1280 by 1024. The monitor and the paint program do this.
+- **A program's own.** It opens as many as it likes, up to 16, of any size from 64 by 64 to 1600 by 1024. The monitor and the paint program do this.
 - **The picture of a box with Panos.** Panos draws as a BBC Micro does and knows nothing about windows. So the kernel has a window for that picture, looks for what has changed in it, and sends the keyboard's bytes as a PC would.
 
 A box that has stopped has a window of the second kind too, which says why.
@@ -19,7 +19,9 @@ A box that has stopped has a window of the second kind too, which says why.
 
 **The box agrees to a new size.** When the user pulls the corner, the frame changes at once, with the old picture in it. When the button is let go, the program gets `WINDOW_SIZED`. It calls `window_accept_size`, and draws. A program that is busy holds up nobody else.
 
-**A program can't take the keyboard.** `window_choose` only works for a box that has the keyboard already, and a new window opens behind the front one unless it is from the same box. Otherwise a program could take what is being typed to another.
+**The kernel looks after the buttons on a frame.** A window that the user makes small becomes a tile at the bottom of the screen, with a small picture of what it would show now. The program isn't told, and can go on drawing. One that is made as large as it can be gets `WINDOW_SIZED`, as if its corner had been pulled. Only the x is for the program: `WINDOW_CLOSING`. For Panos, which knows nothing of windows, the x ends the box.
+
+**A program can't take the keyboard.** `window_choose` only works for a box that has the keyboard already, and a new window opens behind the front one unless it is from the same box, or the user has just started that box. Otherwise a program could take what is being typed to another.
 
 **Keys are named by the program's side.** The kernel says which key it was. `windows/keys.c` works out the character, for a UK keyboard. Another layout needs no change to the kernel.
 
@@ -53,13 +55,15 @@ void hello(void)
 }
 ```
 
-`paint/` is a whole program, with its `start.S`. For a new one, copy that folder, add it to `build.py` and `kernel/images.S`, and give it a line in `boxes` in `kernel/box.c`.
+`paint/` is a whole program, with its `start.S`. For a new one, copy that folder, add it to `build.py` and `kernel/images.S`, give it a line in `programs` in `kernel/box.c` and in `enum box_program`, and a tile in `desk/desk.c`.
 
 ## In the kernel
 
 | File | Does |
 |---|---|
-| `window.c` | Which windows there are, which is in front, and which has the keyboard |
+| `window.c` | Which windows there are, and where |
+| `window_order.c` | Which are shown, which is in front, and which has the keyboard |
+| `tile.c` | Those that the user has made small |
 | `window_calls.c` | The calls, with every argument checked |
 | `screen.c` | Remembers which areas have changed, and draws those again, 50 times in a second |
 | `frame.c`, `picture.c` | What is in each row of a frame, and of the picture inside |
@@ -71,8 +75,8 @@ The screen is drawn a row at a time, from what is behind to what is in front, an
 
 ## Not yet
 
-- **Menus and buttons.** A menu needs a window with no frame, which goes when another is chosen, and a way to say where it should be. Buttons and lists belong in a library beside `draw.c`.
-- **Starting programs.** Each box runs what the kernel gave it.
+- **Menus.** One needs a window with no frame, which goes when another is chosen, and a way to say where it should be.
+- **A library of buttons and lists** beside `draw.c`. `box/files_draw.c` has its own.
 - **Windows for 32016 programs, or for Pascal.** Native C programs that are compiled in Panos [can have them](panos-programs.md).
 - **Copying and pasting**, and messages between programs. A pipe with a name that everyone knows may be enough for the first.
 - **Keyboards that aren't British.**

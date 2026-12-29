@@ -69,6 +69,29 @@ static int32_t code_call(struct box *box, const struct call_arguments *is)
     return 0;
 }
 
+/* Any program could start others for ever, so only those that the user tells to may. */
+static int32_t start_call(struct box *box, const struct call_arguments *is)
+{
+    const bool may_start = box->program == PROGRAM_PANOS || box->program == PROGRAM_FILES ||
+                           box->program == PROGRAM_DESK;
+
+    if (!may_start || is->a >= PROGRAM_COUNT || is->a == PROGRAM_DESK || is->c >= COMMAND_SIZE ||
+        !can_read(box, is->b, is->c)) {
+        return CALL_REFUSED;
+    }
+    /* Only what the user is using now may put another in its place. */
+    const struct window *front = window_in_front();
+    const bool is_wanted = box->program == PROGRAM_DESK || (front && front->box == box);
+    const int32_t number = box_start_new((enum box_program)is->a, pointer(is->b), is->c, is_wanted);
+
+    return number;
+}
+
+static int32_t show_call(const struct box *box, const struct call_arguments *is)
+{
+    return box->program == PROGRAM_DESK ? window_choose_program(is->a) : CALL_REFUSED;
+}
+
 /* The box can be null, for silence. */
 void sound_play_for(const struct box *box)
 {
@@ -170,6 +193,10 @@ static int32_t box_call(struct box *box, const struct call_arguments *is)
         return play_call(box, is);
     case CALL_LIST:
         return list_call(box, is);
+    case CALL_BOX_START:
+        return start_call(box, is);
+    case CALL_DESK_SHOW:
+        return show_call(box, is);
     case CALL_CODE:
         return code_call(box, is);
     default:

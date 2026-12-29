@@ -22,12 +22,17 @@ enum {
     FRAME_EDGE = 2,
     FRAME_TITLE = 20,  /* above the picture, without the edge */
     FRAME_CORNER = 14, /* the part of the picture's corner that changes its size */
+    DOCK_WIDTH = 68,   /* a window that is made as large as possible leaves these */
+    TILES_HEIGHT = 68,
 };
 
 struct window {
     bool is_open;
     bool is_shown;
-    bool is_whole; /* the picture in struct shared, and not one of the box's own windows */
+    bool is_small;      /* only a tile is shown: tile.c */
+    bool is_full;       /* it was made as large as it can be, */
+    struct area normal; /* and this is where it was. The size is that of the picture */
+    bool is_whole;      /* the picture in struct shared, and not one of the box's own windows */
     struct box *box;
     uint32_t number; /* for the box */
     char title[WINDOW_TITLE_SIZE];
@@ -62,6 +67,18 @@ struct window *window_in_front(void);
 void window_bring_to_front(struct window *window);
 /* Brings a box to the front, if it has a window. */
 void window_choose_box(const struct box *box);
+/* Brings a window of a program to the front: the last of them if one is there already. Returns
+   whether there is any. */
+bool window_choose_program(uint32_t program);
+/* Makes a window a tile, or brings it back. */
+void window_make_small(struct window *window);
+void window_bring_back(struct window *window);
+/* Makes it as large as it can be, or as it was before. */
+void window_make_full(struct window *window);
+/* The windows that are tiles, from the left. Returns null after the last. */
+struct window *window_tile(uint32_t number);
+/* The desk's, or null. It is always in front of the others. */
+struct window *window_dock(void);
 /* Brings the window at the back to the front. */
 void window_choose_next(void);
 /* The front one that covers a dot, frame and all, or null. */
@@ -100,6 +117,8 @@ enum frame_part {
     PART_PICTURE,
     PART_TITLE,
     PART_CLOSE,
+    PART_SMALL, /* the button that makes it a tile */
+    PART_FULL,
     PART_CORNER,
     PART_EDGE,
 };
@@ -110,7 +129,19 @@ enum frame_part frame_part_at(const struct window *window, int32_t x, int32_t y)
 void frame_draw_row(const struct window *window, int32_t y, int32_t from, int32_t to,
                     uint32_t *row);
 
+/* ---- tile.c: windows that are only small pictures of themselves ---- */
+
+void tile_draw_row(int32_t y, int32_t from, int32_t to, uint32_t *row);
+/* The window that has a tile at this place, or null. */
+struct window *tile_at(int32_t x, int32_t y);
+/* What is in the window has changed, or there are more or fewer. */
+void tile_changed(const struct window *window);
+void tile_all_changed(void);
+
 /* ---- picture.c: what is inside the frames ---- */
+
+/* The colour of one dot. */
+uint32_t picture_dot(const struct window *window, uint32_t x, uint32_t y);
 
 /* The same, for the picture. */
 void picture_draw_row(const struct window *window, int32_t y, int32_t from, int32_t to,

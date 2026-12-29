@@ -19,7 +19,8 @@
 
 enum {
     CALL = 0x80, /* the interrupt, on x86 */
-    MOST_BOXES = 5,
+    MOST_BOXES = 8,
+    DESK_BOX = 7, /* the last is always for the desk, which has the dock */
     PAGE_SIZE = 4096,
 };
 
@@ -59,6 +60,19 @@ enum {
     INTERRUPT_KEY = 33,   /* there is something in the queue of keys */
 };
 
+/* ---- Programs ---- */
+
+/* What a box can run. Panos and the files are the same image, which looks at "program" in struct
+   shared. */
+enum box_program {
+    PROGRAM_PANOS, /* its command is typed at the prompt, a line at a time */
+    PROGRAM_MONITOR,
+    PROGRAM_PAINT,
+    PROGRAM_FILES, /* its command is the directory to show */
+    PROGRAM_DESK,
+    PROGRAM_COUNT,
+};
+
 /* ---- What a box shares with the kernel ---- */
 
 enum {
@@ -69,6 +83,7 @@ enum {
     KEY_QUEUE_SIZE = 64,
     COLOUR_COUNT = 256,
     OPTIONS_SIZE = 64,
+    COMMAND_SIZE = 512,
 };
 
 struct shared {
@@ -95,6 +110,10 @@ struct shared {
     volatile uint16_t cells[TEXT_ROWS * TEXT_COLUMNS];
     volatile uint32_t cursor_x;
     volatile uint32_t cursor_y;
+
+    volatile uint32_t has_keyboard; /* it is in front, so typing goes to it */
+    uint32_t program;               /* enum box_program: which the box runs */
+    char command[COMMAND_SIZE]; /* what it should do first, or empty. That depends on the program */
 };
 
 /* ---- Calls ---- */
@@ -141,6 +160,11 @@ enum call {
     CALL_CACHE_IS_WRITTEN, /* does the disc have the last that was written? */
     CALL_CACHE_FORGET,     /* nobody will read it again, so it needn't be written */
     CALL_CACHE_SYNC,       /* writes everything on the disc now */
+
+    CALL_BOX_START, /* returns the number of a new box, or an error:   enum box_program, command,
+                       length. Only Panos, the files and the desk may do this */
+    CALL_DESK_SHOW, /* brings a window of a program to the front, and returns whether there is one:
+                       enum box_program. Only the desk may */
     CALL_COUNT,
 };
 
@@ -155,6 +179,7 @@ enum {
     PIPE_BROKEN = -3,    /* the reader has closed it */
     PIPE_IN_USE = -4,    /* another stream has this end */
     PIPE_NO_ROOM = -5,   /* there are too many pipes */
+    CALL_NO_ROOM = -6,   /* every box is in use */
     CALL_REFUSED = -100, /* the arguments make no sense */
 };
 
@@ -172,6 +197,7 @@ struct calls_date {
 };
 
 enum box_state {
+    BOX_FREE,    /* nothing is in it */
     BOX_STOPPED, /* it ended, or the kernel ended it */
     BOX_READY,   /* it can go on, or is going on now */
     BOX_WAITING,
@@ -183,7 +209,8 @@ struct box_report {
     uint32_t used;  /* how much of the last second it had, in hundredths */
     uint32_t pages; /* of memory */
     uint32_t in_front;
-    uint32_t reason; /* for one that has stopped: the exception, or STOPPED_ITSELF */
+    uint32_t program; /* enum box_program */
+    uint32_t reason;  /* for one that has stopped: the exception, or STOPPED_ITSELF */
 };
 
 enum {

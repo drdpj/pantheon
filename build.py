@@ -242,6 +242,7 @@ class Builder:
         self.build_small(rogue, HERE / 'tests/rogue', 'monitor')
         for small in usual, rogue:
             self.build_small(small, HERE / 'paint', 'paint')
+            self.build_small(small, HERE / 'desk', 'desk')
             self.build_kernel(small)
 
 

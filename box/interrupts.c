@@ -1,5 +1,6 @@
 /* What a box does when the kernel interrupts it, and the queue of keys. */
 #include "machine.h"
+#include "../../decompile/io/io_screen.h"
 #include "../shared/ask.h"
 
 enum {
@@ -32,6 +33,7 @@ static void tick(void)
     static uint32_t done;
     const uint32_t now = hardware_ticks();
 
+    io_vdu_hide_cursor(shared_page()->has_keyboard == 0);
     if (now - done > MOST_AT_ONCE) {
         done = now - MOST_AT_ONCE;
     }

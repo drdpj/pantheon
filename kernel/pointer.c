@@ -104,12 +104,19 @@ static void hold(struct window *window, enum holding what)
 static void press(void)
 {
     const struct window_event closing = {.kind = WINDOW_CLOSING};
+    struct window *tile = tile_at(at_x, at_y);
     struct window *window = window_covering(at_x, at_y);
 
+    if (tile) {
+        window_bring_back(tile);
+        return;
+    }
     if (!window) {
         return;
     }
-    window_bring_to_front(window);
+    if (window != window_dock()) {
+        window_bring_to_front(window);
+    }
     switch (frame_part_at(window, at_x, at_y)) {
     case PART_PICTURE:
         hold(window, HOLDS_PICTURE);
@@ -122,7 +129,17 @@ static void press(void)
         hold(window, HOLDS_CORNER);
         break;
     case PART_CLOSE:
-        events_add(window, closing, true);
+        if (window->is_whole) {
+            box_close(window->box); /* Panos doesn't know that it has a window */
+        } else {
+            events_add(window, closing, true);
+        }
+        break;
+    case PART_SMALL:
+        window_make_small(window);
+        break;
+    case PART_FULL:
+        window_make_full(window);
         break;
     case PART_EDGE:
         break;

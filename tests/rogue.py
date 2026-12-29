@@ -8,7 +8,7 @@ the kernel must still go on.
 import sys
 import time
 
-from screen import PI, SHARED, Screen, new_disc, symbol
+from screen import CURSOR, PI, Screen, new_disc, symbol
 
 kernel, folder = sys.argv[1:3]
 memory = sys.argv[3] if len(sys.argv) > 3 else '256'
@@ -20,7 +20,7 @@ with Screen(kernel, [new_disc(folder, f'rogue{memory}')], [] if PI else ['-m', m
 
     def counts():
         """How many things it has tried, and how many were exceptions."""
-        return t.words(t.share(4) + SHARED - 8, 2)
+        return t.words(t.share(4) + CURSOR, 2)
 
     first, end = counts(), time.time() + SECONDS
     t.obey('.swd adfs::0.$.PanosTests')

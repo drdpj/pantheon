@@ -9,8 +9,7 @@ _Noreturn void monitor_main(void); /* NOLINT(misc-use-internal-linkage) */
 enum {
     WIDTH = 520,
     MARGIN = 12,
-    ROW_HEIGHT = 72,
-    HEIGHT = MARGIN + (MOST_BOXES * ROW_HEIGHT),
+    ROW_HEIGHT = 50,
     LINE = 20,
     STATE_LEFT = 100,
     GRAPH_LEFT = 220,
@@ -18,7 +17,7 @@ enum {
     BAR_WIDTH = 5,
     HISTORY = 48, /* seconds */
     GRAPH_WIDTH = HISTORY * BAR_STEP,
-    GRAPH_HEIGHT = 56,
+    GRAPH_HEIGHT = 38,
     KILOBYTES_IN_PAGE = 4,
     TICKS_IN_SECOND = 100,
     PAPER = 0x101828,
@@ -27,7 +26,7 @@ enum {
 };
 
 static const uint32_t box_colours[MOST_BOXES] = {
-    0xFFB040, 0x60D080, 0x60B0FF, 0xE080D0, 0xE0E060,
+    0xFFB040, 0x60D080, 0x60B0FF, 0xE080D0, 0xE0E060, 0xF08060, 0x60D8D8, 0xA0A8C0,
 };
 
 /* How much of the processor each box had in each of the last seconds, the newest last. */
@@ -68,30 +67,48 @@ static const char *describe(const struct box_report *report)
     return report->used > TICKS_IN_SECOND / 10 ? "busy" : "waiting";
 }
 
-static void draw_box(uint32_t number, const struct box_report *report)
+static void draw_box(uint32_t number, uint32_t row, const struct box_report *report)
 {
-    const int32_t top = MARGIN + ((int32_t)number * ROW_HEIGHT);
+    const int32_t top = MARGIN + ((int32_t)row * ROW_HEIGHT);
     int32_t next;
 
     (void)draw_text(&picture, MARGIN, top, report->name, box_colours[number]);
     (void)draw_text(&picture, STATE_LEFT, top, describe(report), INK);
     next = draw_number(&picture, MARGIN, top + LINE, report->used, INK);
-    (void)draw_text(&picture, next, top + LINE, "% of the processor", INK);
-    next = draw_number(&picture, MARGIN, top + (2 * LINE), report->pages * KILOBYTES_IN_PAGE, INK);
-    (void)draw_text(&picture, next, top + (2 * LINE), " KB of memory", INK);
+    next = draw_text(&picture, next, top + LINE, "%, and ", INK);
+    next = draw_number(&picture, next, top + LINE, report->pages * KILOBYTES_IN_PAGE, INK);
+    (void)draw_text(&picture, next, top + LINE, " KB", INK);
     draw_graph(number, top);
 }
 
+static uint32_t height_for(uint32_t rows)
+{
+    return MARGIN + (rows * ROW_HEIGHT);
+}
+
+/* The window is only as high as the boxes that there are need. */
 static void draw_all(window_t window)
 {
     static struct box_report reports[MOST_BOXES];
-    const struct window_area all = {0, 0, WIDTH, HEIGHT};
+    uint32_t rows = 0;
 
     (void)ask(CALL_LIST, address_of(reports), 0, 0, 0);
+    for (uint32_t i = 0; i < MOST_BOXES; i++) {
+        rows += reports[i].state != BOX_FREE;
+    }
+    if (picture.height != height_for(rows)) {
+        (void)window_accept_size(window, WIDTH, height_for(rows));
+        (void)window_picture(window, &picture);
+    }
+    const struct window_area all = {0, 0, WIDTH, picture.height};
     draw_block(&picture, all, PAPER);
+    rows = 0;
     for (uint32_t i = 0; i < MOST_BOXES; i++) {
         remember(i, reports[i].used);
-        draw_box(i, &reports[i]);
+        if (reports[i].state != BOX_FREE) {
+            draw_box(i, rows, &reports[i]);
+            rows++;
+        }
     }
     (void)window_changed(window, 0);
 }
@@ -102,8 +119,9 @@ void monitor_main(void)
     static const struct window_description description = {
         .title = "Monitor",
         .width = WIDTH,
-        .height = HEIGHT,
+        .height = MARGIN + (2 * ROW_HEIGHT), /* the desk is always there too */
         .format = WINDOW_COLOURED,
+        .flags = WINDOW_CAN_CLOSE,
     };
     const window_t window = window_open(&description);
     struct window_event event;
@@ -117,6 +135,8 @@ void monitor_main(void)
             second = now;
             draw_all(window);
         }
-        (void)window_wait_event(&event, 10);
+        if (window_wait_event(&event, 10) == 1 && event.kind == WINDOW_CLOSING) {
+            (void)ask(CALL_STOP, 0, 0, 0, 0);
+        }
     }
 }

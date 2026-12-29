@@ -2,6 +2,7 @@
    machine of its own. It leaves out the tests and the small prompt, and adds "pipe:". */
 #include "box.h"
 #include "discs.h"
+#include "files.h"
 #include "machine.h"
 #include "../../decompile/io/io_keyboard.h"
 #include "../../decompile/io/io_processor.h"
@@ -56,12 +57,30 @@ static void set_string(const char *name, const char *value)
     (void)GlobalString_SetGlobalString(name, String_LengthS(name), value, String_LengthS(value));
 }
 
+/* Types the command that the box was started with, a character each time that Panos waits for one.
+ */
+static void type_command(void)
+{
+    static const char *next;
+
+    next = next ? next : shared_page()->command;
+    if (*next == 0) {
+        io_waiting = programs_serve_events;
+    } else if (io_count_keys() == 0) {
+        const char c = *next;
+
+        next++;
+        io_type(c == '\n' ? '\r' : (uint8_t)c, true);
+    }
+    programs_serve_events();
+}
+
 /* Has cc, pascal and link make programs for the processor that this runs on, as "pc:native" does.
    "pc:native off" is for 32016 programs. Acorn's "!Panos" chooses its own back end, so this comes
    after that: when Panos first waits for a key. */
 static void choose_native(void)
 {
-    io_waiting = programs_serve_events;
+    io_waiting = type_command;
     set_string("LL$be", "pc:backend-rif");
     set_string("Alias$link", "pc:nlink");
     programs_serve_events();
@@ -107,6 +126,9 @@ void box_main(void)
     clock_start();
     discs_start();
     box_commands_start();
+    if (shared_page()->program == PROGRAM_FILES) {
+        files_run();
+    }
     Device_ResetConsole();
     put_greeting();
     run_prompt();

@@ -11,11 +11,15 @@ It is an experiment, made in an evening. **It has only been run in QEMU.** The n
 - All the boxes use the same discs, safely.
 - It has [a filing system of its own](docs/filing.md), which survives losing the power at any moment, and can repair itself.
 
-![Three copies of Panos, the monitor and the paint program](docs/pantheon.png)
+- It has a dock for starting programs, and a browser for files.
+
+![The dock, the file browser, Panos, and two windows that are only tiles](docs/desk.png)
+
+[docs/shape.md](docs/shape.md) explains how it is organised.
 
 ## Trying it
 
-The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `8471771`:
+The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `f58a719`:
 
 ```
 git clone https://github.com/drdpj/panos decompile
@@ -32,27 +36,30 @@ try.cmd
 | Click on a window | Brings it to the front, which gives it the keyboard |
 | Drag its title | Moves it |
 | Drag its corner, if there are lines in it | Changes its size |
-| The red x | Closes it |
+| The line, the square and the red x | Make it a tile at the bottom of the screen, make it as large as it can be, and close it |
+| Click on a tile | Brings that window back |
+| Click on a program in the dock | Shows its window, or starts it. The right button always starts another |
+| Double-click in Files | Opens a directory, runs a program in a new box, or opens a text in Acorn's Edit |
 
 | Key | Does |
 |---|---|
 | F11 | Brings the window at the back to the front |
-| Alt with 1 to 5 | Brings that box to the front |
+| Alt with 1 to 7 | Brings that box to the front |
 | F12 | Gives Panos's picture the whole screen, or stops that |
 | Alt+K | Stops the front box |
 | Return | Starts it again, if it has stopped |
 
 Type `help` for Acorn's programs, and `pc:help` for the others and the keys. `pc:format 2 yes` makes the empty third disc one of Pantheon's own, `pfs:`.
 
-There are three boxes with Panos. The other two have programs that have nothing to do with Panos: the monitor shows what each box is doing, and the paint program is for drawing with the mouse.
+It begins with one box with Panos. There can be seven boxes besides the dock. The monitor and the paint program have nothing to do with Panos: one shows what each box is doing, and the other is for drawing with the mouse.
 
-To see programs talk to each other, type this in box 1. It waits:
+To see programs talk to each other, type this in one box with Panos. It waits:
 
 ```
 pc:type pipe:news
 ```
 
-Then in box 2:
+Then in another:
 
 ```
 cat adfs::0.$.PanosTests -output pipe:news
@@ -81,14 +88,14 @@ That needs Clang, lld and llvm-objcopy. `try_pi.cmd` starts a Pi 3 in QEMU, and 
 | Folder | Has |
 |---|---|
 | `kernel/` | The kernel. `kernel.h` says what is in each file. `pc/` and `pi/` have what differs between the machines |
-| `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 33 calls |
+| `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 35 calls |
 | `box/` | What joins the port to the kernel, in place of its `x86/` and `pi/` |
 | `windows/` | What a program needs to have windows. [docs/windows.md](docs/windows.md) explains it |
 | `panos/` | What a program that is compiled in Panos needs to have windows, and two examples |
 | `pcc/`, [docs/pcc.md](docs/pcc.md) | Compiling C99 for Pantheon on another computer |
 | `toolchain/` | An assembler and a linker for native programs, which also run in a box |
 | `filing/`, [docs/filing.md](docs/filing.md) | The filing system for `pfs:` |
-| `monitor/`, `paint/` | Two programs with windows |
+| `desk/`, `monitor/`, `paint/` | The dock, and two programs with windows |
 | `tests/` | The tests: see below |
 
 **Boxes.** A box thinks that it is a PC with only itself on it. The kernel interrupts it for the timer and for keys, as a PC would, and it goes on from there. So the port needed no changes. Pages of memory come when a box first touches them, so a Panos that isn't doing much has about 300 KB, though it could use 48 MB.
@@ -102,7 +109,8 @@ That needs Clang, lld and llvm-objcopy. `try_pi.cmd` starts a Pi 3 in QEMU, and 
 ## What isn't here
 
 - A modern C compiler that runs in a box. [docs/pcc.md](docs/pcc.md) has one that runs on another computer.
-- Menus, or a way to start programs with the mouse.
+- Menus.
+- In Files: copying a whole directory, or a file of more than about 14 MB.
 - The Raspberry Pi 4 and 5. Their USB sockets and interrupts are different.
 - pcc, and so C99 programs, on a Raspberry Pi. Acorn's C and Pascal compilers make native code there.
 - The printer and `rs423:`. What is written to them is lost.

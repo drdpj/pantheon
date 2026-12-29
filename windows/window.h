@@ -17,7 +17,7 @@ typedef int32_t window_t; /* one of the box's windows, from 0 */
 enum {
     WINDOW_TITLE_SIZE = 48,
     WINDOW_MOST = 16, /* for each box */
-    WINDOW_WIDEST = 1280,
+    WINDOW_WIDEST = 1600,
     WINDOW_HIGHEST = 1024,
     WINDOW_SMALLEST = 64, /* each way */
 };
@@ -49,6 +49,7 @@ enum window_format {
 enum window_flags {
     WINDOW_CAN_RESIZE = 1u << 0,
     WINDOW_CAN_CLOSE = 1u << 1, /* has a close button. The box decides what that does */
+    WINDOW_IS_DOCK = 1u << 2,   /* only for the desk: no frame, always seen, at the right */
 };
 
 struct window_description {

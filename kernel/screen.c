@@ -133,6 +133,10 @@ static void draw_row(int32_t y, int32_t from, int32_t to, uint32_t *row)
             draw_window_row(window, y, from, to, row);
         }
     }
+    tile_draw_row(y, from, to, row);
+    if (window_dock()) {
+        draw_window_row(window_dock(), y, from, to, row);
+    }
     pointer_draw_row(y, from, to, row);
 }
 

@@ -1,4 +1,4 @@
-/* The windows that there are, and which is in front of which. */
+/* The windows that there are, and where. window_order.c has which is in front of which. */
 #include "desktop.h"
 
 enum {
@@ -8,10 +8,6 @@ enum {
 };
 
 static struct window windows[MOST_BOXES][PLACES];
-
-/* From the front to the back. */
-static struct window *order[MOST_BOXES * PLACES];
-static uint32_t count;
 
 void copy_text(char *to, const char *from, uint32_t size)
 {
@@ -25,16 +21,6 @@ void copy_text(char *to, const char *from, uint32_t size)
 }
 
 /* ---- Finding them ---- */
-
-struct window *window_at_depth(uint32_t depth)
-{
-    return depth < count ? order[depth] : 0;
-}
-
-struct window *window_in_front(void)
-{
-    return window_at_depth(0);
-}
 
 struct window *window_make(struct box *box, uint32_t number)
 {
@@ -54,20 +40,14 @@ struct window *window_find(struct box *box, uint32_t number)
     return number < WINDOW_MOST && window->is_open ? window : 0;
 }
 
-struct window *window_covering(int32_t x, int32_t y)
-{
-    for (uint32_t i = 0; i < count; i++) {
-        const struct area area = window_outside(order[i]);
-
-        if (x >= area.left && x < area.right && y >= area.top && y < area.bottom) {
-            return order[i];
-        }
-    }
-    return 0;
-}
-
 struct area window_outside(const struct window *window)
 {
+    const struct area inside = {
+        .left = window->left,
+        .top = window->top,
+        .right = window->left + (int32_t)window->width,
+        .bottom = window->top + (int32_t)window->height,
+    };
     const struct area area = {
         .left = window->left - FRAME_EDGE,
         .top = window->top - FRAME_TITLE - FRAME_EDGE,
@@ -75,7 +55,7 @@ struct area window_outside(const struct window *window)
         .bottom = window->top + (int32_t)window->height + FRAME_EDGE,
     };
 
-    return area;
+    return (window->flags & WINDOW_IS_DOCK) != 0 ? inside : area;
 }
 
 void window_redraw(const struct window *window)
@@ -96,129 +76,25 @@ uint32_t window_row_bytes(uint32_t width, uint32_t dot_bytes)
     return ((width * dot_bytes) + 15) & ~(uint32_t)15;
 }
 
-/* ---- The order ---- */
-
-/* The keyboard goes from one window to another. Either can be null. */
-static void move_keyboard(const struct window *from, const struct window *to)
-{
-    struct window_event event = {.kind = WINDOW_CHOSEN};
-
-    if (from == to) {
-        return;
-    }
-    if (from) {
-        front_release_keys(from->box);
-        events_add(from, event, true);
-        window_redraw(from);
-    }
-    if (to) {
-        event.is.chosen.has_keyboard = 1;
-        events_add(to, event, true);
-        window_redraw(to);
-    }
-    sound_play_for(to ? to->box : 0);
-}
-
-/* Takes a window out of the order. */
-static void take_out(const struct window *window)
-{
-    uint32_t to = 0;
-
-    for (uint32_t i = 0; i < count; i++) {
-        if (order[i] != window) {
-            order[to] = order[i];
-            to++;
-        }
-    }
-    count = to;
-}
-
-static void put_in(struct window *window, uint32_t depth)
-{
-    for (uint32_t i = count; i > depth; i--) {
-        order[i] = order[i - 1];
-    }
-    order[depth] = window;
-    count++;
-}
-
-void window_bring_to_front(struct window *window)
-{
-    const struct window *old = window_in_front();
-
-    take_out(window);
-    put_in(window, 0);
-    move_keyboard(old, window);
-}
-
-void window_choose_box(const struct box *box)
-{
-    for (uint32_t i = 0; i < count; i++) {
-        if (order[i]->box == box) {
-            window_bring_to_front(order[i]);
-            return;
-        }
-    }
-}
-
-void window_choose_next(void)
-{
-    if (count != 0) {
-        window_bring_to_front(order[count - 1]);
-    }
-}
-
-/* ---- Showing and hiding ---- */
-
-/* A new window only goes to the front if its box is there already, or nothing is. Otherwise it
-   would take what is being typed to another. */
-void window_show(struct window *window)
-{
-    const struct window *front = window_in_front();
-
-    if (window->is_shown) {
-        return;
-    }
-    window->is_shown = true;
-    if (!front || front->box == window->box) {
-        put_in(window, 0);
-        move_keyboard(front, window);
-    } else {
-        put_in(window, 1);
-    }
-    window_redraw(window);
-}
-
-void window_hide(struct window *window)
-{
-    window_redraw(window);
-    window->is_shown = false;
-    window->is_open = false;
-    pointer_forget(window);
-    events_forget_window(window);
-    const bool was_in_front = window == window_in_front();
-    take_out(window);
-    if (was_in_front) {
-        move_keyboard(0, window_in_front());
-    }
-}
-
 /* ---- Where they are ---- */
 
-/* Some of the title must stay on the screen, or the window could never be moved again. */
+/* Some of the title must stay where it can be seen, and not under the dock or the tiles, or the
+   window could never be moved again. */
 void window_move(struct window *window, int32_t left, int32_t top)
 {
     const int32_t least = FRAME_TITLE * 2;
     const int32_t leftmost = least - (int32_t)window->width;
+    const int32_t rightmost = SCREEN_WIDTH - DOCK_WIDTH - least;
+    const int32_t lowest = SCREEN_HEIGHT - TILES_HEIGHT;
 
     window_redraw(window);
     window->left = left < leftmost ? leftmost : left;
-    if (window->left > SCREEN_WIDTH - least) {
-        window->left = SCREEN_WIDTH - least;
+    if (window->left > rightmost) {
+        window->left = rightmost;
     }
     window->top = top < FRAME_TITLE ? FRAME_TITLE : top;
-    if (window->top > SCREEN_HEIGHT) {
-        window->top = SCREEN_HEIGHT;
+    if (window->top > lowest) {
+        window->top = lowest;
     }
     window_redraw(window);
 }
@@ -238,10 +114,17 @@ void window_place(struct window *window)
 {
     static const struct window_area places[] = {
         {.left = 60, .top = 600},  {.left = 420, .top = 120},  {.left = 240, .top = 300},
-        {.left = 890, .top = 580}, {.left = 1100, .top = 180},
+        {.left = 890, .top = 540}, {.left = 1040, .top = 180}, {.left = 160, .top = 140},
+        {.left = 300, .top = 200},
     };
     const uint32_t count_of_places = sizeof places / sizeof *places;
     const uint32_t box = (uint32_t)(window->box - boxes);
+
+    if ((window->flags & WINDOW_IS_DOCK) != 0) {
+        window->left = SCREEN_WIDTH - (int32_t)window->width;
+        window->top = 0;
+        return;
+    }
     const struct window_area *place = &places[box % count_of_places];
     const int32_t step = (int32_t)window->number * STEP;
 
@@ -254,14 +137,16 @@ void window_place(struct window *window)
 static void show_whole(struct box *box)
 {
     static const struct window_area places[MOST_BOXES] = {
-        {.left = 10, .top = 30},   {.left = 670, .top = 30},   {.left = 230, .top = 490},
-        {.left = 900, .top = 560}, {.left = 1000, .top = 200},
+        {.left = 10, .top = 30},   {.left = 670, .top = 30},  {.left = 230, .top = 490},
+        {.left = 860, .top = 460}, {.left = 120, .top = 120}, {.left = 420, .top = 200},
+        {.left = 540, .top = 330}, {.left = 780, .top = 100},
     };
     const uint32_t number = (uint32_t)(box - boxes);
     struct window *window = &windows[number][WHOLE];
 
     window->is_open = true;
     window->is_whole = true;
+    window->flags = WINDOW_CAN_CLOSE;
     window->box = box;
     window->number = WHOLE;
     window->width = PICTURE_WIDTH;
@@ -282,21 +167,27 @@ void window_start_box(struct box *box)
 {
     struct window *whole = &windows[box - boxes][WHOLE];
 
-    if (box->image->has_picture != 0) {
+    if (box->has_picture) {
         show_whole(box);
     } else if (whole->is_open) {
         window_hide(whole);
     }
 }
 
+/* If the box isn't free, its picture is shown, as that says why it stopped. */
 void window_stop_box(struct box *box)
 {
+    struct window *whole = &windows[box - boxes][WHOLE];
     const struct window *front = window_in_front();
     const bool was_in_front = front && front->box == box;
 
-    show_whole(box);
-    if (was_in_front) {
-        window_bring_to_front(&windows[box - boxes][WHOLE]);
+    if (box->state != BOX_FREE && box->program != PROGRAM_DESK) {
+        show_whole(box);
+        if (was_in_front && whole->is_shown) {
+            window_bring_to_front(whole);
+        }
+    } else if (whole->is_open) {
+        window_hide(whole);
     }
     for (uint32_t i = 0; i < WINDOW_MOST; i++) {
         if (windows[box - boxes][i].is_open) {

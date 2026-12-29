@@ -11,18 +11,39 @@ enum {
     CLOSE_COLOUR = 0xD04030,
     CLOSE_INK = 0xFFFFFF,
     TITLE_LEFT = 8,
-    CLOSE_SIZE = FRAME_TITLE,
+    BUTTON_SIZE = FRAME_TITLE,
+    SIGN_SIZE = 10, /* what is on a button */
 };
-
-/* Where the close button begins, from the left of the picture. */
-static int32_t close_left(const struct window *window)
-{
-    return (int32_t)window->width - CLOSE_SIZE;
-}
 
 static bool can(const struct window *window, uint32_t flag)
 {
     return (window->flags & flag) != 0;
+}
+
+/* The buttons, from the right: close, as large as possible, and small. Not every window has the
+   first two. Returns which part is at a place in the title, and how far that is from the button's
+   left. */
+static enum frame_part button_at(const struct window *window, int32_t across, int32_t *in_button)
+{
+    const enum frame_part parts[] = {
+        can(window, WINDOW_CAN_CLOSE) ? PART_CLOSE : PART_TITLE,
+        can(window, WINDOW_CAN_RESIZE) ? PART_FULL : PART_TITLE,
+        PART_SMALL,
+    };
+
+    int32_t left = (int32_t)window->width;
+
+    for (uint32_t i = 0; i < sizeof parts / sizeof *parts; i++) {
+        if (parts[i] == PART_TITLE) {
+            continue;
+        }
+        left -= BUTTON_SIZE;
+        if (across >= left) {
+            *in_button = across - left;
+            return parts[i];
+        }
+    }
+    return PART_TITLE;
 }
 
 enum frame_part frame_part_at(const struct window *window, int32_t x, int32_t y)
@@ -31,7 +52,11 @@ enum frame_part frame_part_at(const struct window *window, int32_t x, int32_t y)
     const int32_t down = y - window->top;
     const int32_t width = (int32_t)window->width;
     const int32_t height = (int32_t)window->height;
+    int32_t in_button = 0;
 
+    if (can(window, WINDOW_IS_DOCK)) {
+        return PART_PICTURE;
+    }
     /* The corner includes the edge there, as people try to pull that. */
     if (can(window, WINDOW_CAN_RESIZE) && across >= width - FRAME_CORNER &&
         down >= height - FRAME_CORNER) {
@@ -40,13 +65,29 @@ enum frame_part frame_part_at(const struct window *window, int32_t x, int32_t y)
     if (across < 0 || across >= width || down < -FRAME_TITLE || down >= height) {
         return PART_EDGE;
     }
-    if (down >= 0) {
-        return PART_PICTURE;
-    }
-    return can(window, WINDOW_CAN_CLOSE) && across >= close_left(window) ? PART_CLOSE : PART_TITLE;
+    return down >= 0 ? PART_PICTURE : button_at(window, across, &in_button);
 }
 
 /* ---- Drawing ---- */
+
+/* Is there ink here on a button? */
+static bool is_sign(enum frame_part part, int32_t across, int32_t down)
+{
+    const int32_t x = across - ((BUTTON_SIZE - SIGN_SIZE) / 2);
+    const int32_t y = down - ((FRAME_TITLE - SIGN_SIZE) / 2);
+    const int32_t last = SIGN_SIZE - 1;
+
+    if (x < 0 || x > last || y < 0 || y > last) {
+        return false;
+    }
+    if (part == PART_CLOSE) {
+        return x == y || x == last - y || x == y + 1 || x + 1 == last - y;
+    }
+    if (part == PART_FULL) {
+        return x == 0 || x == last || y <= 1 || y == last;
+    }
+    return y >= last - 1;
+}
 
 /* The colour of a dot of the title. "down" is from its top. */
 static uint32_t title_dot(const struct window *window, bool is_front, int32_t across, int32_t down)
@@ -55,24 +96,24 @@ static uint32_t title_dot(const struct window *window, bool is_front, int32_t ac
     const int32_t in_text = across - TITLE_LEFT;
     const int32_t line = down - margin;
     const uint32_t paper = is_front ? FRONT_COLOUR : OTHER_COLOUR;
-    const bool is_line = line >= 0 && line < CHARACTER_HEIGHT;
+    const uint32_t ink = is_front ? FRONT_INK : OTHER_INK;
+    int32_t in_button = 0;
+    const enum frame_part part = button_at(window, across, &in_button);
 
-    if (can(window, WINDOW_CAN_CLOSE) && across >= close_left(window)) {
-        const int32_t in_button =
-            across - close_left(window) - ((CLOSE_SIZE - CHARACTER_WIDTH) / 2);
-        const bool is_ink = is_line && in_button >= 0 && in_button < CHARACTER_WIDTH &&
-                            shape_has_ink('x', (uint32_t)in_button, (uint32_t)line);
-
-        return is_ink ? CLOSE_INK : CLOSE_COLOUR;
+    if (part == PART_CLOSE) {
+        return is_sign(part, in_button, down) ? CLOSE_INK : CLOSE_COLOUR;
     }
-    if (!is_line || in_text < 0 || in_text / CHARACTER_WIDTH >= WINDOW_TITLE_SIZE) {
+    if (part != PART_TITLE) {
+        return is_sign(part, in_button, down) ? ink : paper;
+    }
+    if (line < 0 || line >= CHARACTER_HEIGHT || in_text < 0 ||
+        in_text / CHARACTER_WIDTH >= WINDOW_TITLE_SIZE) {
         return paper;
     }
-    if (!shape_has_ink(window->title[in_text / CHARACTER_WIDTH],
-                       (uint32_t)in_text % CHARACTER_WIDTH, (uint32_t)line)) {
-        return paper;
-    }
-    return is_front ? FRONT_INK : OTHER_INK;
+    return shape_has_ink(window->title[in_text / CHARACTER_WIDTH],
+                         (uint32_t)in_text % CHARACTER_WIDTH, (uint32_t)line)
+               ? ink
+               : paper;
 }
 
 /* Draws the part of an edge that is in the area. The edge begins at "start", and is "width" long.
@@ -94,6 +135,9 @@ void frame_draw_row(const struct window *window, int32_t y, int32_t from, int32_
     const int32_t down = y - (window->top - FRAME_TITLE);
     const bool is_front = window == window_in_front();
 
+    if (can(window, WINDOW_IS_DOCK)) {
+        return;
+    }
     if (down < 0 || y >= window->top + (int32_t)window->height) {
         draw_edge(row, from, to - from, &wanted);
         return;
