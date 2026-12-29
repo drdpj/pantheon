@@ -112,4 +112,4 @@ That needs Clang, lld and llvm-objcopy. `try_pi.cmd` starts a Pi 3 in QEMU, and 
 
 ## Licence
 
-The new code is MIT, like the port's: see [LICENSE](LICENSE). The kernel and the monitor also have the BBC Micro's character shapes, from `../decompile/io/io_shapes.h`, which says where those are from. The patches in `pcc/` are for pcc, whose own licences are BSD ones. A program that `pcc.py` makes has parts of Robert Smallshire's library in it: `build.sh` puts its licences beside it, and those of his `panasm` and `panlink`.
+The new code is MIT, like the port's: see [LICENSE](LICENSE). [NOTICE.md](NOTICE.md) lists everything that is someone else's, with its version and licence.

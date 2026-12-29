@@ -27,6 +27,14 @@ ruff check --quiet .
 wc -l $written | awk -v longest=$longest_file \
     '$2 != "total" && $1 > longest { print $2 " has " $1 " lines"; bad = 1 } END { exit bad }'
 
+# Whatever is brought in needs its licence here, and a place in the list.
+while read -r name version; do
+    if ! grep -q "$name" NOTICE.md || [ ! -s "licences/$name.txt" ]; then
+        echo "lint: NOTICE.md or licences/ hasn't got $name"
+        exit 1
+    fi
+done <pcc/versions.txt
+
 headers=$(gcc -print-file-name=include)
 flags="-std=c11 -Wall -Wextra -Wshadow -Wconversion -Wstrict-prototypes -Wmissing-prototypes
     --target=i686-elf -march=i686 -ffreestanding -nostdinc -isystem $headers"

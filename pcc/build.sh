@@ -74,6 +74,7 @@ for source in *.c *.S; do
 done
 "$output/link86" -library -o "$output/pcc.lib" ./*.o
 cp LICENSE-maths.txt "$work/panos-pcc/LICENSE" "$output/"
+cp "$here/../licences/pcc.txt" "$output/LICENSE-pcc"
 
 # ---- The assembler and the linker again, to run in a box ----
 
