@@ -195,26 +195,46 @@ class Contents(TableOfContents):
         return self.width, self.height
 
 
-def draw_smile(canvas, x, y, size):
-    """The smile that the README's picture has, in the place of Acorn's acorn."""
-    canvas.setStrokeColor(WHITE)
-    canvas.setFillColor(WHITE)
-    canvas.circle(x, y, size, stroke=0, fill=1)
-    canvas.setFillColor(PALE_BLUE)
-    canvas.setStrokeColor(PALE_BLUE)
-    for side in -1, 1:
-        canvas.ellipse(
-            x + side * size * 0.36 - size * 0.1,
-            y + size * 0.12,
-            x + side * size * 0.36 + size * 0.1,
-            y + size * 0.48,
+def draw_temple(canvas, x, y, size):
+    """The Pantheon from the front, in the place of Acorn's acorn. "size" is half its width."""
+
+    def block(half_width, bottom, top, colour=WHITE, middle=0.0):
+        canvas.setFillColor(colour)
+        canvas.rect(
+            x + (middle - half_width) * size,
+            y + bottom * size,
+            2 * half_width * size,
+            (top - bottom) * size,
             stroke=0,
             fill=1,
         )
-    canvas.setLineWidth(size * 0.13)
-    canvas.setLineCap(1)
-    r = size * 0.58
-    canvas.arc(x - r, y - r, x + r, y + r, 205, 130)
+
+    def gable(half_width, bottom, top, colour):
+        path = canvas.beginPath()
+        path.moveTo(x - half_width * size, y + bottom * size)
+        path.lineTo(x, y + top * size)
+        path.lineTo(x + half_width * size, y + bottom * size)
+        path.close()
+        canvas.setFillColor(colour)
+        canvas.drawPath(path, stroke=0, fill=1)
+
+    # The dome, with the rings of steps round its foot, and the round wall that carries it.
+    canvas.setFillColor(WHITE)
+    canvas.wedge(
+        x - 0.78 * size, y - 0.12 * size, x + 0.78 * size, y + 0.92 * size, 0, 180, stroke=0, fill=1
+    )
+    block(0.86, 0.33, 0.40)
+    block(0.94, 0.25, 0.32)
+    block(1.0, -0.66, 0.23)
+    # The porch stands in front of that, with a gap all round so that it can be seen.
+    gable(0.90, 0.02, 0.50, PALE_BLUE)
+    block(0.80, -0.66, 0.05, PALE_BLUE)
+    gable(0.74, 0.07, 0.42, WHITE)
+    block(0.74, -0.06, 0.03)
+    for column in range(6):
+        block(0.055, -0.60, -0.10, middle=(column - 2.5) * 0.264)
+    block(0.80, -0.70, -0.62)
+    block(1.0, -0.80, -0.72)
 
 
 def draw_cover(canvas, _):
@@ -239,7 +259,7 @@ def draw_cover(canvas, _):
         (left + right) / 2, bottom + (label_height - capitals) / 2 + size * 0.01, title
     )
     middle = (square_left + square_right) / 2
-    draw_smile(canvas, middle, bottom + label_height / 2, label_height * 0.33)
+    draw_temple(canvas, middle, bottom + label_height / 2, label_height * 0.40)
     canvas.setFillColor(WHITE)
     for row, words in enumerate(('USER', 'GUIDE')):
         text = canvas.beginText()
