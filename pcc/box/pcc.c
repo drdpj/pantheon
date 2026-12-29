@@ -78,7 +78,8 @@ static void add(const char *text)
 /* Has Panos obey the line. If that fails, the program has said why, and what it made is no use. */
 static int obey(const char *made)
 {
-    if (system(line) == 0) { // NOLINT(cert-env33-c): running programs is what this is for
+    /* Running programs is what this is for. */
+    if (system(line) == 0) { // NOLINT(cert-env33-c,bugprone-command-processor)
         return 1;
     }
     (void)remove(made);
