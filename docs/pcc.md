@@ -51,7 +51,7 @@ With all of them, 3,500 new random programs did what GCC's do, each compiled in 
 
 GCC is told that an `int` that overflows wraps round, and pcc doesn't promise that. So a program that depends on it can differ, such as `random-c.py 401706`.
 
-The first five are reported to pcc's authors, as [66](https://github.com/PortableCC/pcc/issues/66) to [70](https://github.com/PortableCC/pcc/issues/70), and to [Robert](https://github.com/rob-smallshire/pcc/issues/1). A version of pcc that has one of the changes doesn't need its patch.
+These are reported to pcc's authors, as [66](https://github.com/PortableCC/pcc/issues/66) to [73](https://github.com/PortableCC/pcc/issues/73), and to [Robert](https://github.com/rob-smallshire/pcc/issues/1). A version of pcc that has one of the changes doesn't need its patch.
 
 ## Not right, or not here
 
