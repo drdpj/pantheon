@@ -94,6 +94,16 @@ static void say(const struct pfs_check *check, const char *path, const char *wha
     put_line(what);
 }
 
+/* Says so, if it is. */
+static bool is_in_use(uint32_t number)
+{
+    if (!discs_is_in_use(number)) {
+        return false;
+    }
+    put_line("Another box has a file open there. Close it first");
+    return true;
+}
+
 /* ---- Format ---- */
 
 static result_t do_format(struct pfs *fs, struct pfs_device *device, void *argument)
@@ -114,6 +124,9 @@ void command_format(const char *argument)
         prompt_put("Everything on this disc would be lost: ");
         show_disc(number);
         put_line("If that is right, type it again with \"yes\" after the number");
+        return;
+    }
+    if (is_in_use(number)) {
         return;
     }
     const result_t result = discs_work(number, do_format, 0);
@@ -189,7 +202,7 @@ void command_repair(const char *argument)
     const char *rest;
     uint32_t number;
 
-    if (!choose(argument, &number, &rest)) {
+    if (!choose(argument, &number, &rest) || is_in_use(number)) {
         return;
     }
     const result_t result = work(number, do_repair, &check);

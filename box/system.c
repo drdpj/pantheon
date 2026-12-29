@@ -8,6 +8,7 @@
 #include "../../decompile/io/io_processor.h"
 #include "../../decompile/io/io_screen.h"
 #include "../../decompile/panos/command.h"
+#include "../../decompile/panos/file.h"
 #include "../../decompile/panos/port_devices.h"
 #include "../../decompile/panos/program_private.h"
 #include "../../decompile/panos/random.h"
@@ -75,6 +76,64 @@ static void type_command(void)
     programs_serve_events();
 }
 
+#ifdef __i386__
+
+/* Adds a place to those where Panos looks for programs. */
+static void add_to_path(const char *place)
+{
+    static const char name[] = "CLI$Path";
+    char path[160];
+    uint32_t length;
+
+    if (GlobalString_GetGlobalString(path, sizeof path - 1, &length, name, sizeof name - 1) >= 0) {
+        path[length] = 0;
+        String_ConcatCC(path, length, place, String_LengthS(place), path, sizeof path);
+        set_string(name, path);
+        (void)Program_SetKnownCommandsPath(path, String_LengthS(path));
+    }
+}
+
+/* Looks for pcc, which is in a directory "pcc" on one of the discs. Its programs are "pcc:" after
+   this, and are found by their names. An alias wouldn't do, as Panos reads the arguments of those
+   itself. */
+static void find_pcc(void)
+{
+    static const char *const devices[] = {"pfs", "host", "adfs"};
+
+    enum {
+        DRIVES = 4,
+        COUNT = DRIVES * sizeof devices / sizeof *devices,
+        ROOM = 40,
+    };
+
+    for (uint32_t i = 0; i < COUNT; i++) {
+        const char *device = devices[i / DRIVES];
+        char rest[] = "::0.$.pcc.";
+        struct file_information information;
+        struct time_stamp date;
+        char directory[ROOM];
+        char file[ROOM];
+
+        rest[2] = (char)('0' + (i % DRIVES));
+        String_ConcatCC(device, String_LengthS(device), rest, sizeof rest, directory, ROOM);
+        String_ConcatCC(directory, ROOM, "pcc-rif", sizeof "pcc-rif", file, ROOM);
+        if (File_GetFileInformation(&information, &date, file, String_LengthS(file)) >= 0) {
+            set_string("Context$pcc", directory);
+            add_to_path(", pcc:");
+            return;
+        }
+    }
+}
+
+#else
+
+/* There is no pcc for a Raspberry Pi yet. */
+static void find_pcc(void)
+{
+}
+
+#endif
+
 /* Has cc, pascal and link make programs for the processor that this runs on, as "pc:native" does.
    "pc:native off" is for 32016 programs. Acorn's "!Panos" chooses its own back end, so this comes
    after that: when Panos first waits for a key. */
@@ -83,6 +142,7 @@ static void choose_native(void)
     io_waiting = type_command;
     set_string("LL$be", "pc:backend-rif");
     set_string("Alias$link", "pc:nlink");
+    find_pcc();
     programs_serve_events();
 }
 

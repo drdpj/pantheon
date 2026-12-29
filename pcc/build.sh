@@ -76,6 +76,83 @@ done
 cp LICENSE-maths.txt "$work/panos-pcc/LICENSE" "$output/"
 cp "$here/../licences/pcc.txt" "$output/LICENSE-pcc"
 
+# ---- The compiler itself, to run in a box ----
+
+# Robert Smallshire has made pcc run on Panos, for the 32016. His config.h, pccmain.c and pccnames.h
+# are for that: among other things they change names such as stdio.h to those that Panos has.
+#
+# For each program this makes a directory with all that it needs, which a box can compile as it is:
+# tests/self.py does that. The first line of each source is an #include of what pcc's own Makefiles
+# would define.
+own=$output/self
+panos=$work/library/panos
+rm -rf "$own"
+mkdir -p "$own/cpp" "$own/ccom" "$output/box"
+
+# collect PROGRAM DIRECTORY FILES...: copies them, unless an earlier directory had the same
+collect() {
+    to=$own/$1
+    from=$2
+    shift 2
+    for file; do
+        [ -e "$to/$file" ] || case $file in
+            *.c) { echo '#include "first.h"'; cat "$from/$file"; } >"$to/$file" ;;
+            *) cp "$from/$file" "$to/" ;;
+        esac
+    done
+}
+
+# headers DIRECTORY: their names
+headers() {
+    (cd "$1" && ls -- *.h)
+}
+
+# Its tables depend on the size of the numbers of the computer that it runs on.
+mkdir "$work/tables"
+(cd "$work/tables" && "$work/objects/cc/ccom/mkext" -32 >/dev/null 2>&1)
+sed 's/ns32k-acorn-panos/i386-pantheon/' "$panos/config.h" >"$work/tables/config.h"
+printf '#define ELFABI 1\n#define STABS 1\n' >>"$work/tables/config.h"
+cp "$panos/pccnames.h" "$work/tables/"
+cat >"$work/tables/first.h" <<'END'
+#define GCC_COMPAT
+#define os_linux
+#define mach_i386
+#define TARGOSVER 0
+/* pccmain.c has the real one */
+#undef main
+#define main pcc_main
+#include "pccnames.h"
+END
+
+collect cpp "$work/tables" config.h pccnames.h first.h
+collect cpp "$work/pcc/cc/cpp" cpp.c cpc.c token.c tempfile.c
+collect cpp "$work/objects/cc/cpp" bltin.c
+collect cpp "$work/pcc/common" compat.c
+collect ccom "$work/tables" external.c
+collect ccom "$work/pcc/cc/ccom" builtins.c complex.c dwarf.c gcc_compat.c init.c inline.c main.c \
+    optim.c params.c pftn.c stabs.c symtabs.c trees.c
+collect ccom "$work/pcc/mip" common.c match.c optim2.c reader.c regs.c
+collect ccom "$work/pcc/arch/i386" code.c local.c local2.c order.c table.c
+collect ccom "$work/pcc/common" compat.c softfloat.c unicode.c
+collect ccom "$work/objects/cc/ccom" cgram.c scan.c
+for program in cpp ccom; do
+    for place in tables "objects/cc/$program" "pcc/cc/$program" pcc/os/linux pcc/mip \
+        pcc/arch/i386 pcc/common; do
+        # shellcheck disable=SC2046 # these names have no spaces
+        [ -z "$(headers "$work/$place" 2>/dev/null)" ] ||
+            collect "$program" "$work/$place" $(headers "$work/$place")
+    done
+    cp "$panos/pccmain.c" "$own/$program/"
+    (
+        cd "$own/$program"
+        ls -- *.c | xargs -P 8 -I '{}' \
+            python3 "$here/pcc.py" --tools "$output" -I . -c -o '{}.o' '{}' 2>"$work/$program.log" ||
+            { echo "build: $program, for a box"; cat "$work/$program.log"; exit 1; }
+        python3 "$here/pcc.py" --tools "$output" -o "$output/box/$program.rif" ./*.o
+    )
+done
+python3 "$here/pcc.py" --tools "$output" -o "$output/box/pcc.rif" "$here/box/pcc.c"
+
 # ---- The assembler and the linker again, to run in a box ----
 
 for program in as link; do
@@ -91,6 +168,11 @@ for program in panasm panlink; do
     python3 "$here/pcc.py" --tools "$output" -o "$output/$program.rif" "$work/$program"/core/*.c
     cp "$work/$program/LICENSE" "$output/LICENSE-$program"
 done
+# All that a box needs is in one directory. As "pcc" on one of the discs, it gives every box the
+# command.
+cp "$output/as86.rif" "$output/link86.rif" "$output/pcc.lib" "$output"/LICENSE* "$output/box/"
+rm -rf "$output/box/include"
+cp -r "$output/include" "$output/box/include"
 rm -rf "$output/examples"
 cp -r "$work/panlink/tests/data" "$output/examples"
 echo built

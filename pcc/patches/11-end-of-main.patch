@@ -1,0 +1,49 @@
+ccom: return 0 from a main() that ends without a return, as C99 says.
+
+It returned whatever was in the register. This is only for a main that returns int,
+and one that returns anything else is as before. This also knows the name that the library for Panos gives to main.
+
+This is in the part that every processor uses.
+
+--- a/cc/ccom/pftn.c
++++ b/cc/ccom/pftn.c
+@@ -532,11 +532,23 @@
+ }
+ 
+ /*
++ * In C99 main() returns 0 if it ends without a return.
++ * It has another name if a library needs one, as with -Dmain=ansi_main.
++ */
++static int
++ismain(struct symtab *s)
++{
++	return s->stype == INT+FTN && (strcmp(s->sname, "main") == 0 ||
++	    strcmp(s->sname, "ansi_main") == 0);
++}
++
++/*
+  * end of function
+  */
+ void
+ ftnend(void)
+ {
++	P1ND *p;
+ #ifdef GCC_COMPAT
+ 	struct attr *gc, *gd;
+ #endif
+@@ -548,6 +560,15 @@
+ 	int stack_usage;
+ 	char *c;
+ 
++	if (retlab != NOLAB && nerrors == 0 && reached && ismain(cftnsp)) {
++		if (cftnod == NULL) {
++			p = tempnode(0, INT, 0, 0);
++			cftnod = tmpalloc(sizeof(P1ND));
++			*cftnod = *p;
++			p1tfree(p);
++		}
++		ecomp(buildtree(ASSIGN, p1tcopy(cftnod), bcon(0)));
++	}
+ 	if (retlab != NOLAB && nerrors == 0) { /* inside a real function */
+ 		plabel(retlab);
+ #ifndef NEWPARAMS

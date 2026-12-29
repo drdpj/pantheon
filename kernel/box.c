@@ -164,6 +164,7 @@ static void end(struct box *box, enum box_state state, uint32_t reason)
     box->reason = reason;
     box->note = 0;
     disc_forget(box);
+    open_files_forget(box);
     pipe_forget(box);
     window_stop_box(box);
     space_use(0);

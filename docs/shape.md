@@ -93,7 +93,7 @@ Each of these is the kernel's, and a box only has the use of it.
 - **The processor.** A box has it until the next hundredth of a second, or until it waits. Then the next that has something to do gets its turn. The box in front goes first when a key is pressed. The kernel itself is never interrupted while it works, so it needs no locks.
 - **The screen.** A box draws in its own windows. The kernel puts them together, and only it knows where they are.
 - **The keyboard** goes to the window in front, and the mouse to the one under the pointer. No program can take either.
-- **The discs.** There is one lock for all of them, and a box takes it for each thing that it does with a file. Each Panos has a filing system of its own, in its own box. If another box has changed the disc since, it reads again what it knew. The blocks of `pfs:` are kept once, by the kernel.
+- **The discs.** There is one lock for all of them, and a box takes it for each thing that it does with a file. The kernel also has a list of the files that are open, so that no other box changes them. Each Panos has a filing system of its own, in its own box. If another box has changed the disc since, it reads again what it knew. The blocks of `pfs:` are kept once, by the kernel.
 - **Pipes**, by name.
 
 ## Two journeys

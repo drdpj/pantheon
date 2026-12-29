@@ -4,11 +4,11 @@ usage: sync.py          say what is new there
        sync.py --take   use the newest of all, if everything still works
 
 versions.txt has the versions that build.sh uses. With --take this changes it, builds, compares random
-programs with GCC, and runs the tests of
-programs in Pantheon, which must be built. If anything fails,
-versions.txt is put back.
+programs with GCC, and runs the tests in Pantheon, which must be built. If anything fails, versions.txt
+is put back.
 """
 
+import os
 import pathlib
 import subprocess
 import sys
@@ -20,7 +20,6 @@ PROGRAMS = '../build/pcc/programs'
 CHECKS = (
     f'sh pcc/build.sh ../build/pcc && COUNT=60 sh tests/pcc_programs.sh ../build/pcc {PROGRAMS}'
 )
-KERNEL = '../build/pantheon/usual/pantheon.bin'
 
 
 def git(name, *arguments):
@@ -50,12 +49,11 @@ def works():
     checks = ['sh', '-c', CHECKS]
     if sys.platform == 'win32':
         checks = ['wsl', '-d', 'Ubuntu', *checks]
-    commands = [checks]
-    for test in 'pcc', 'toolchain':
-        commands.append([sys.executable, f'tests/{test}.py', KERNEL, '../build/pantheon', PROGRAMS])
+    in_boxes = ['sh', 'tests/run_pcc.sh', '../build/pantheon', '../build/pcc']
+    here = {**os.environ, 'PYTHON': sys.executable}
     return all(
-        subprocess.run(command, cwd=HERE.parent, check=False).returncode == 0
-        for command in commands
+        subprocess.run(command, cwd=HERE.parent, check=False, env=here).returncode == 0
+        for command in (checks, in_boxes)
     )
 
 

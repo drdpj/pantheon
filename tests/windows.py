@@ -102,6 +102,8 @@ with Screen(kernel, [new_disc(folder, 'windows')]) as t:
     x, y = places[0]
     at = (max(x, 0) + 60, y - 10)
     mouse.drag(at, (at[0], 1023))
+    # QEMU's USB mouse drops what comes before the machine has read the last 16 movements.
+    t.wait('it is at the bottom', shows(at[0] + 100, 946, FRONT, OTHER))
     mouse.drag((at[0], 946), (at[0], 500))
     t.wait('it came back', shows(at[0] + 100, 500, FRONT, OTHER))
     t.obey('pc:echo the end')

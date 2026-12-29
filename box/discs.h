@@ -26,6 +26,8 @@ void pfs_place_in_file(struct pfs_place *place, uint32_t drive, const struct fil
 /* The place of a disc that is of this kind, or of none. Null if it has something else on it. */
 struct pfs_device *discs_pfs_device(uint32_t number);
 uint32_t discs_size(uint32_t number); /* in blocks of 512 bytes */
+/* Does another box have a file on it open? */
+bool discs_is_in_use(uint32_t number);
 /* Does something with one of those, while no other box can use the discs. */
 typedef result_t (*discs_work_t)(struct pfs *fs, struct pfs_device *device, void *argument);
 result_t discs_work(uint32_t number, discs_work_t work, void *argument);

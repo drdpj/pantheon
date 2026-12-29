@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 longest_file=320
 sources=$(ls kernel/*.c kernel/pc/*.c box/*.c filing/*.c monitor/*.c paint/*.c desk/*.c windows/*.c tests/rogue/*.c)
 for_pi=$(ls kernel/pi/*.c)
-toolchain=$(ls toolchain/*.c)
+toolchain=$(ls toolchain/*.c pcc/box/*.c)
 filing_tests=$(ls tests/filing/*.c)
 written="$sources $for_pi $filing_tests $toolchain $(ls toolchain/*.h) $(ls shared/*.h kernel/*.h kernel/*/*.h box/*.h filing/*.h tests/filing/*.h windows/*.h desk/*.h tests/rogue/*.h)"
 

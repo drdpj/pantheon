@@ -1,0 +1,33 @@
+ccom: work the same without PCC_DEBUG.
+
+Each precoloured register got its number only if PCC_DEBUG was defined. But setlive() and others use that number to
+leave out registers that can't be allocated. Without PCC_DEBUG they were all 0, so nothing was left out, and the
+compiler chose other registers. params.c also called eprint(), which is only there with PCC_DEBUG.
+
+This is in the part that every processor uses.
+
+--- a/cc/ccom/params.c
++++ b/cc/ccom/params.c
+@@ -150,7 +150,9 @@
+ 	if (cn == NULL)
+ 		return;
+ 	if (cn->n_op != TEMP) {
++#ifdef PCC_DEBUG
+ 		p1fwalk(cn, eprint, 0);
++#endif
+ 		cerror("cn->n_op != TEMP");
+ 	}
+ 
+--- a/mip/regs.c
++++ b/mip/regs.c
+@@ -3080,9 +3080,7 @@
+ 		ablock[i].r_onlist = &precolored;
+ 		ablock[i].r_class = GCLASS(i); /* XXX */
+ 		ablock[i].r_color = i;
+-#ifdef PCC_DEBUG
+-		ablock[i].nodnum = i;
+-#endif
++		ablock[i].nodnum = i;	/* checked against validregs */
+ 	}
+ 
+ ssagain:

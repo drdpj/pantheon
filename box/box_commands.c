@@ -9,7 +9,7 @@ static void show_help(const char *argument)
     static const char *const lines[] = {
         "ACORN'S PROGRAMS are in adfs::0.$.PanosLib. Type just the name:",
         "  cat  copy  rename  delete  create  access  show  edit  star  configure",
-        "  cc  pascal  f77  asm32  lisp  link",
+        "  cc  pascal  f77  asm32  lisp  link     and pcc, for C99, if a disc has it",
         "  help        lists them, and \"help copy\" is about one",
         "  .help       the prompt's own commands, such as .swd to change directory",
         "",

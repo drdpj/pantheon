@@ -258,6 +258,18 @@ def make_discs(output):
     (output / 'examples_card.img').write_bytes(card.ljust(1 << (len(card) - 1).bit_length(), b'\0'))
 
 
+def make_pcc_disc(output):
+    """Make a disc with the C99 compiler, if pcc/build.sh has made that. It is "pcc" in every box."""
+    made = output.parent / 'pcc/box'
+    if (made / 'pcc.rif').exists():
+        files = {
+            f'pcc/{p.relative_to(made).as_posix()}': p.read_bytes()
+            for p in sorted(made.rglob('*'))
+            if p.is_file()
+        }
+        (output / 'pcc.img').write_bytes(blank.fat16_with(files, clusters=8000, root_sectors=16))
+
+
 def make_card(output):
     """Put together what a Pi's own program looks for. It chooses the kernel by its name."""
     card = output / 'card'
@@ -276,6 +288,7 @@ def main():
         Builder(MACHINES[name], where if name == 'pc' else where / name).build()
         print('built', name)
     make_discs(where)
+    make_pcc_disc(where)
     if 'pi32' in names and 'pi64' in names:
         make_card(where)
 

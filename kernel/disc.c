@@ -51,14 +51,37 @@ bool disc_read(uint32_t number, uint32_t block, uint32_t count, uint8_t *to)
 {
     struct blocks *disc = find(number);
 
-    return is_there(number, block, count) && disc->read(disc, block, count, to);
+    if (!is_there(number, block, count)) {
+        return false;
+    }
+    if (count != 1) {
+        return disc->read(disc, block, count, to);
+    }
+    if (recent_get(number, block, to)) {
+        return true;
+    }
+    if (!disc->read(disc, block, 1, to)) {
+        return false;
+    }
+    recent_keep(number, block, to);
+    return true;
 }
 
 bool disc_write(uint32_t number, uint32_t block, uint32_t count, const uint8_t *from)
 {
     struct blocks *disc = find(number);
 
-    return is_there(number, block, count) && disc->write(disc, block, count, from);
+    if (!is_there(number, block, count)) {
+        return false;
+    }
+    recent_forget(number, block, count); /* it may only write a part */
+    if (!disc->write(disc, block, count, from)) {
+        return false;
+    }
+    if (count == 1) {
+        recent_keep(number, block, from);
+    }
+    return true;
 }
 
 /* ---- The lock ---- */

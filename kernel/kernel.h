@@ -190,6 +190,25 @@ int32_t disc_unlock(const struct box *box, bool changed);
 /* The box has gone. */
 void disc_forget(const struct box *box);
 
+/* ---- The files that are open: open_files.c ---- */
+
+/* A box has a file open, for writing or not. Returns false if it may not, as another has it. */
+bool open_files_add(const struct box *box, uint32_t disc, const char *path, uint32_t length,
+                    bool writes);
+/* The same arguments again. Returns false if it wasn't open. */
+bool open_files_remove(const struct box *box, uint32_t disc, const char *path, uint32_t length,
+                       bool writes);
+/* Returns false if another box has this file open, or one in this directory. */
+bool open_files_can_change(const struct box *box, uint32_t disc, const char *path, uint32_t length);
+void open_files_forget(const struct box *box);
+
+/* ---- Blocks that were read lately: recent.c ---- */
+
+/* Returns false if this one isn't there. */
+bool recent_get(uint32_t disc, uint32_t block, uint8_t *to);
+void recent_keep(uint32_t disc, uint32_t block, const uint8_t *from);
+void recent_forget(uint32_t disc, uint32_t block, uint32_t count);
+
 /* ---- cache.c: pages of the discs, in memory ---- */
 
 enum {

@@ -57,7 +57,6 @@ A few blocks are kept back, so that a full disc always has room for deleting som
 ## What it can't do
 
 - Keep more than one copy of everything. If a block with data goes bad, that data is lost.
-- Know about a file that is open in another box.
 - Be read by a PC without Pantheon. `filing/` is plain C that needs only the port's `disc/bytes.c`, so a program for that would be small.
 
 ## Tests

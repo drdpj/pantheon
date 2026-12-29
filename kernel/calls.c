@@ -204,6 +204,23 @@ static int32_t box_call(struct box *box, const struct call_arguments *is)
     }
 }
 
+static int32_t file_call(struct box *box, const struct call_arguments *is)
+{
+    const char *const path = pointer(is->b);
+
+    if (is->c == 0 || is->c > OPEN_PATH_SIZE || !can_read(box, is->b, is->c)) {
+        return CALL_REFUSED;
+    }
+    switch (is->number) {
+    case CALL_FILE_OPEN:
+        return open_files_add(box, is->a, path, is->c, is->d != 0);
+    case CALL_FILE_CLOSE:
+        return open_files_remove(box, is->a, path, is->c, is->d != 0);
+    default:
+        return open_files_can_change(box, is->a, path, is->c);
+    }
+}
+
 static int32_t device_call(struct box *box, const struct call_arguments *is)
 {
     switch (is->number) {
@@ -245,6 +262,8 @@ void calls_obey(struct box *box)
         result = window_call(box, is.number, is.a, is.b, is.c);
     } else if (is.number >= CALL_DISC_SIZE && is.number <= CALL_PIPE_CLOSE) {
         result = device_call(box, &is);
+    } else if (is.number >= CALL_FILE_OPEN && is.number <= CALL_FILE_CAN_CHANGE) {
+        result = file_call(box, &is);
     } else if (is.number >= CALL_CACHE_READ && is.number <= CALL_CACHE_SYNC) {
         result = cache_call(box, &is);
     } else {

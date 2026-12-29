@@ -169,26 +169,54 @@ def disc_with(folder, name, files):
 
 
 def read_file(disc, name):
-    """Read a file from the root of a disc that disc_with made: FAT16, with one sector in a cluster."""
+    """Read a file from a disc that disc_with made, which is FAT16. Returns b'' if it isn't there."""
     disc = disc.read_bytes()
     table_size, root_entries = (int.from_bytes(disc[at : at + 2], 'little') for at in (22, 17))
+    cluster_size = disc[13] * 512
     root = (1 + table_size) * 512
     data = root + root_entries * 32
+
+    def chain(cluster):
+        found = b''
+        while 2 <= cluster < 0xFFF0:
+            start = data + (cluster - 2) * cluster_size
+            found += disc[start : start + cluster_size]
+            cluster = int.from_bytes(disc[512 + cluster * 2 : 514 + cluster * 2], 'little')
+        return found
+
+    found = disc[root:data]  # the directory, until it is the file
+    for part in name.split('/'):
+        slot = find_slot(found, part)
+        if not slot:
+            return b''
+        found = chain(int.from_bytes(slot[26:28], 'little'))
+    return found[: int.from_bytes(slot[28:32], 'little')]
+
+
+def find_slot(directory, name):
+    """Find a file's slot in a FAT directory, by its long name."""
     long_name = ''
-    for at in range(root, data, 32):
-        if disc[at + 11] == 15:  # a long name comes before its file. These need only one piece
-            letters = disc[at + 1 : at + 11] + disc[at + 14 : at + 26] + disc[at + 28 : at + 32]
-            long_name = letters.decode('utf-16le').partition('\0')[0]
-        elif long_name == name:
-            cluster = int.from_bytes(disc[at + 26 : at + 28], 'little')
-            size = int.from_bytes(disc[at + 28 : at + 32], 'little')
-            found = b''
-            while 2 <= cluster < 0xFFF0:
-                start = data + (cluster - 2) * 512
-                found += disc[start : start + 512]
-                cluster = int.from_bytes(disc[512 + cluster * 2 : 514 + cluster * 2], 'little')
-            return found[:size]
-    return b''
+    for at in range(0, len(directory), 32):
+        slot = directory[at : at + 32]
+        # The pieces of a long name come before the file, the last piece first.
+        if slot[11] == 15:
+            letters = slot[1:11] + slot[14:26] + slot[28:32]
+            long_name = letters.decode('utf-16le').partition('\0')[0] + long_name
+        elif slot[0] not in (0, 0xE5) and long_name == name:
+            return slot
+        else:
+            long_name = ''
+    return None
+
+
+def pcc_files(pcc):
+    """What makes pcc a command in every box, for disc_with. "pcc" is the folder that build.sh made."""
+    box = pathlib.Path(pcc) / 'box'
+    return {
+        f'pcc/{p.relative_to(box).as_posix()}': p.read_bytes()
+        for p in box.rglob('*')
+        if p.is_file()
+    }
 
 
 def new_disc(folder, name):

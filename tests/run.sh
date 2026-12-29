@@ -34,5 +34,16 @@ for machine in ${*:-pc}; do
     for test in $tests; do
         wait "$test" || bad=1
     done
+    # These would be too much at the same time as the others: they are four machines.
+    run open_files "$folder" usual &
+    tests=$!
+    # The guide's examples have the discs that a PC has.
+    if [ "$machine" = pc ]; then
+        run guide "$folder" usual &
+        tests="$tests $!"
+    fi
+    for test in $tests; do
+        wait "$test" || bad=1
+    done
 done
 exit $bad

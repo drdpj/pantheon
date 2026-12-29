@@ -1,10 +1,33 @@
 # pcc: modern C
 
-Acorn's C compiler is from 1986, and knows only the C of that time. The [Portable C Compiler](https://github.com/PortableCC/pcc) knows C99, and much of C11. **It can compile programs for Pantheon now, on another computer.** pcc doesn't run in Pantheon itself yet, but **the assembler and the linker do**.
+Acorn's C compiler is from 1986, and knows only the C of that time. The [Portable C Compiler](https://github.com/PortableCC/pcc) knows C99, and much of C11. **It runs in a box, and makes native programs there.** It can also compile them on another computer. It is compiled by itself, and when it compiles itself again in a box, every byte is the same.
 
 Nearly all of this is other people's work. pcc is Anders Magnusson's and others', and the version here is Robert Smallshire's [fork](https://github.com/rob-smallshire/pcc). The library is from his [panos-pcc-ns32k](https://github.com/rob-smallshire/panos-pcc-ns32k), which he wrote for the 32016. Here it is compiled for x86, with no change to its C.
 
-## Compiling a program
+## In a box
+
+```
+.swd host:$
+pcc hello.c
+hello
+```
+
+| Command | Makes |
+|---|---|
+| `pcc hello.c` | A program, `hello-rif` |
+| `pcc hello.c +c` | An object, `hello-o` |
+| `pcc hello.c +S` | Assembly language, `hello-s` |
+| `pcc one.c two.o +o both.rif` | A program from several files, with another name |
+| `pcc hello.c +DSIZE=3 +Ihost:$.part` | The same as `-D` and `-I` of other C compilers |
+
+- **Names have a dot here**: `hello.c` is the file that Panos calls `hello-c`. Panos looks for options of its own in all that is typed, and takes the `-c` of `hello-c` for one. For the same reason options begin with `+`, though most work with `-` too.
+- `#include "hello.h"` finds `hello-h`, in the directory where you are.
+- A line at the prompt can have 255 characters.
+- If a procedure is missing, the linker says nothing, as Panos may have it. The program names it when it is run.
+
+The command is there if one of the discs has a directory `pcc`, on `pfs:`, `host:` or `adfs:`. A box looks when it starts. `build.sh` below makes that directory: it is `../build/pcc/box`. If it is there, `build.py` makes a disc with it, `pcc.img`, and `try.cmd` uses that.
+
+## Compiling on another computer
 
 This needs Linux, or Ubuntu in Windows (WSL), with gcc, make, bison, flex and Python. Rob's repositories must be in `../tools`: `pcc`, `panos-pcc-ns32k`, `panasm` and `panlink`. Then, once:
 
@@ -30,9 +53,9 @@ That makes `hello.rif`, which is `hello` in Panos once it is on one of the discs
 
 Rob's library does its own `printf`, files, mathematics and so on. Underneath it needs little: `open`, `read`, `write`, `lseek`, `close`, `malloc` and a few more. A program finds those in Panos by name when it starts, as programs from Acorn's compiler find theirs. `pcc/library/` has what had to be different here, such as `setjmp`.
 
-## In a box
+## Its parts, in a box
 
-`build.sh` also makes these programs. Put them on a disc to use them in Pantheon:
+`pcc` runs `cpp`, `ccom`, `as86` and `link86`, one after another. `build.sh` makes those from pcc and `toolchain/`, and two more. They can be used by themselves, such as `pcc:as86`:
 
 | Program | Does |
 |---|---|
@@ -49,7 +72,7 @@ pcc, its library, panasm and panlink are all his, and he improves them often. So
 
 1. **`pcc/versions.txt` says which version of each we use.** `build.sh` uses those, whatever is checked out in `../tools`.
 2. **Before any work on pcc or its library, and before each release, run `python pcc/sync.py`.** It lists what is new.
-3. **Take it with `python pcc/sync.py --take`.** That builds, compares random programs with GCC, and runs the programs in Pantheon. If anything fails, it goes back to the versions from before.
+3. **Take it with `python pcc/sync.py --take`.** That builds, compares random programs with GCC, and runs the tests in Pantheon. If anything fails, it goes back to the versions from before.
 4. **His files are never changed here.** What must be different for x86 is in `pcc/library/`, `pcc/include/` or `pcc/patches/`. If a patch doesn't fit any more, see whether he or pcc's authors have fixed the same thing. Then it can go.
 5. **What would help him goes back to him**, as an issue.
 
@@ -68,12 +91,14 @@ pcc, its library, panasm and panlink are all his, and he improves them often. So
 | `(a == b) != 1` and `(a != b) == 0` meant the opposite | The part for every processor |
 | `-32768 / 6u` divided a much larger number | The part for every processor |
 | `(v << 0) / u`, with an unsigned `u`, was a division with a sign | The part for every processor |
+| Without its debugging (`PCC_DEBUG`), the compiler didn't know which registers it may not use, and made other code | The part for every processor |
+| A `main` that ended without `return` gave a random result. In C99 it is 0 | The part for every processor |
 
 With all of them, 3,500 new random programs did what GCC's do, each compiled in three ways. That is a good sign, but no proof: random programs have hardly any floating point, pointers or structures in them.
 
 GCC is told that an `int` that overflows wraps round, and pcc doesn't promise that. So a program that depends on it can differ, such as `random-c.py 401706`.
 
-These are reported to pcc's authors, as [66](https://github.com/PortableCC/pcc/issues/66) to [73](https://github.com/PortableCC/pcc/issues/73), and to [Robert](https://github.com/rob-smallshire/pcc/issues/1). A version of pcc that has one of the changes doesn't need its patch.
+These are reported to pcc's authors, as [66](https://github.com/PortableCC/pcc/issues/66) to [73](https://github.com/PortableCC/pcc/issues/73), and to [Robert](https://github.com/rob-smallshire/pcc/issues/1). The last two in the table aren't reported yet. A version of pcc that has one of the changes doesn't need its patch.
 
 ## Not right, or not here
 
@@ -85,5 +110,4 @@ These are reported to pcc's authors, as [66](https://github.com/PortableCC/pcc/i
 
 ## What is next
 
-1. **pcc itself in a box**, compiled by itself.
-2. **ARM and AArch64**, for the Raspberry Pi. pcc has both, but nobody here has tried them, and the same comparison must be done first.
+**ARM and AArch64**, for the Raspberry Pi. pcc has both, but nobody here has tried them, and the same comparison must be done first.

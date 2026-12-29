@@ -9,8 +9,8 @@
 
    Pantheon's own filing system has a disc to itself, or a part of one, or a file on a FAT disc.
 
-   A box doesn't know which files another has open. So it can delete one that another is reading,
-   and then the other gets an error. */
+   The kernel knows which files each box has open. The others can read those, but not change them.
+ */
 #include "../../decompile/disc/adfs.h"
 #include "../../decompile/disc/blocks.h"
 #include "../../decompile/disc/fat.h"
@@ -18,28 +18,9 @@
 #include "../../decompile/disc/filing_device.h"
 #include "../../decompile/system/system.h"
 #include "../shared/ask.h"
-#include "discs.h"
+#include "disc_private.h"
 
-struct disc {
-    struct volume shared; /* first: what Panos has, whose procedures take the lock */
-    struct volume *own;   /* one of the two below, or null if there is no disc of a known kind */
-    struct block_device *device;
-    const char *kind;
-    struct adfs adfs;
-    struct fat fat;
-    struct pfs pfs;
-    struct pfs_place place; /* where "pfs" is, or would be */
-};
-
-/* After the machine's own discs, these are for those that are parts of them. */
-enum {
-    ADFS_FILE = HARDWARE_MOST_DISCS,
-    PFS_FILE,
-    PFS_PART,
-};
-
-static struct disc discs[MOST_DISCS];
-static const struct filing_system with_lock; /* below */
+struct disc discs[MOST_DISCS];
 
 /* ---- The lock ---- */
 
@@ -51,7 +32,7 @@ static bool open_pfs(struct disc *disc)
     if (disc->place.device.block_count == 0 || pfs_open(&disc->pfs, &disc->place.device) < 0) {
         return false;
     }
-    disc->shared.system = &with_lock;
+    disc->shared.system = &discs_with_lock;
     disc->kind = "PFS";
     disc->own = &disc->pfs.volume;
     return true;
@@ -80,7 +61,7 @@ static void start_again(struct disc *disc)
     }
 }
 
-static void lock(void)
+void discs_lock(void)
 {
     int32_t changes = ask(CALL_DISC_LOCK, 0, 0, 0, 0);
 
@@ -95,95 +76,18 @@ static void lock(void)
     }
 }
 
-static result_t unlock(bool changed, result_t result)
+result_t discs_unlock(bool changed, result_t result)
 {
     changes_known = ask(CALL_DISC_UNLOCK, changed, 0, 0, 0);
     return result;
 }
-
-/* ---- The procedures of a volume, with the lock ---- */
-
-/* The filing system that does the work. */
-static struct volume *own(struct volume *volume)
-{
-    return ((struct disc *)volume)->own;
-}
-
-static result_t find(struct volume *volume, const char *path, struct file *file)
-{
-    lock();
-    return unlock(false, own(volume)->system->find(own(volume), path, file));
-}
-
-static result_t list(struct volume *volume, const char *path, uint32_t index, struct file *file)
-{
-    lock();
-    return unlock(false, own(volume)->system->list(own(volume), path, index, file));
-}
-
-static result_t read(struct volume *volume, const char *path, uint32_t from, uint32_t length,
-                     void *to)
-{
-    lock();
-    return unlock(false, own(volume)->system->read(own(volume), path, from, length, to));
-}
-
-static result_t save(struct volume *volume, const char *path, const struct file *file,
-                     const void *data)
-{
-    lock();
-    return unlock(true, own(volume)->system->save(own(volume), path, file, data));
-}
-
-static result_t write(struct volume *volume, const char *path, uint32_t from, uint32_t length,
-                      const void *data)
-{
-    lock();
-    return unlock(true, own(volume)->system->write(own(volume), path, from, length, data));
-}
-
-static result_t set(struct volume *volume, const char *path, const struct file *file)
-{
-    lock();
-    return unlock(true, own(volume)->system->set(own(volume), path, file));
-}
-
-static result_t remove(struct volume *volume, const char *path)
-{
-    lock();
-    return unlock(true, own(volume)->system->remove(own(volume), path));
-}
-
-static result_t rename(struct volume *volume, const char *from, const char *to)
-{
-    lock();
-    return unlock(true, own(volume)->system->rename(own(volume), from, to));
-}
-
-static result_t make_directory(struct volume *volume, const char *path)
-{
-    lock();
-    return unlock(true, own(volume)->system->make_directory(own(volume), path));
-}
-
-static const struct filing_system with_lock = {
-    .find = find,
-    .list = list,
-    .read = read,
-    .save = save,
-    .write = write,
-    .set = set,
-    .remove = remove,
-    .rename = rename,
-    .make_directory = make_directory,
-};
 
 /* ---- Finding the discs ---- */
 
 /* Works out which kind of disc this is, and gives it to Panos. */
 static void open_disc(struct disc *disc, struct block_device *device)
 {
-    disc->shared.system = &with_lock;
+    disc->shared.system = &discs_with_lock;
     disc->device = device;
     if (adfs_open(&disc->adfs, device) >= 0) {
         disc->kind = "ADFS";
@@ -235,15 +139,15 @@ static void open_part(uint32_t number, struct block_device *device)
 /* Taking the lock is enough, as that looks at every disc if another box has changed any. */
 static void look_again(void)
 {
-    lock();
-    (void)unlock(false, 0);
+    discs_lock();
+    (void)discs_unlock(false, 0);
 }
 
 /* Finds the discs. IO must have been started. */
 void discs_start(void)
 {
     filing_device_name_own("pfs", look_again);
-    lock();
+    discs_lock();
     for (uint32_t i = 0; i < HARDWARE_MOST_DISCS; i++) {
         struct block_device *device = hardware_find_disc(i);
 
@@ -254,7 +158,7 @@ void discs_start(void)
         }
     }
     open_files();
-    (void)unlock(false, 0);
+    (void)discs_unlock(false, 0);
     (void)filing_device_start(); /* if it fails there are no files, and File says so */
 }
 
@@ -265,6 +169,11 @@ const char *discs_kind(int number)
 }
 
 /* ---- For pfs_commands.c ---- */
+
+bool discs_is_in_use(uint32_t number)
+{
+    return disc_ask_about(CALL_FILE_CAN_CHANGE, &discs[number].shared, "$", true) != 1;
+}
 
 struct pfs_device *discs_pfs_device(uint32_t number)
 {
@@ -288,9 +197,9 @@ result_t discs_work(uint32_t number, discs_work_t work, void *argument)
 {
     struct disc *disc = &discs[number];
 
-    lock();
+    discs_lock();
     const result_t result = work(&disc->pfs, &disc->place.device, argument);
     disc->pfs.volume.system = &pfs_system;
     start_again(disc);
-    return unlock(true, result);
+    return discs_unlock(true, result);
 }
