@@ -64,6 +64,23 @@ bool events_take(const struct box *box, struct window_event *event)
     return true;
 }
 
+/* The box may open another window with the same number, which these aren't for. */
+void events_forget_window(const struct window *window)
+{
+    struct queue *queue = queue_of(window->box);
+    const uint32_t count = queue->count;
+
+    queue->count = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const struct window_event event = queue->events[(queue->first + i) % QUEUE_SIZE];
+
+        if (window->is_whole || event.window != (window_t)window->number) {
+            queue->events[(queue->first + queue->count) % QUEUE_SIZE] = event;
+            queue->count++;
+        }
+    }
+}
+
 void events_forget(const struct box *box)
 {
     queue_of(box)->count = 0;

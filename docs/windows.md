@@ -73,6 +73,6 @@ The screen is drawn a row at a time, from what is behind to what is in front, an
 
 - **Menus and buttons.** A menu needs a window with no frame, which goes when another is chosen, and a way to say where it should be. Buttons and lists belong in a library beside `draw.c`.
 - **Starting programs.** Each box runs what the kernel gave it.
-- **Panos programs with windows of their own.** A device such as `window:` could let one write text there. Pictures would need a new module that programs import, as they import `BBC` now.
+- **Windows for 32016 programs, or for Pascal.** Native C programs that are compiled in Panos [can have them](panos-programs.md).
 - **Copying and pasting**, and messages between programs. A pipe with a name that everyone knows may be enough for the first.
 - **Keyboards that aren't British.**

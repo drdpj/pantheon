@@ -156,6 +156,7 @@ void mouse_byte(uint8_t byte);
 void events_add(const struct window *window, struct window_event event, bool matters);
 /* Returns false if there are none. */
 bool events_take(const struct box *box, struct window_event *event);
+void events_forget_window(const struct window *window);
 void events_forget(const struct box *box);
 
 #endif

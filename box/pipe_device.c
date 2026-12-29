@@ -6,8 +6,6 @@
    is full. Escape ends either wait, as it does for the keyboard. A pipe has no length, and there is
    no going back in one. So a program that asks for those gets an error, as with the console. */
 #include "box.h"
-#include "../../decompile/hardware/hardware.h"
-#include "../../decompile/io/io_keyboard.h"
 #include "../../decompile/panos/device.h"
 #include "../shared/ask.h"
 
@@ -33,20 +31,6 @@ static bool can_read(const struct stream *stream)
     return stream->mode == MODE_INPUT;
 }
 
-/* Something has to happen first, in another box. Events are dealt with here, and one can end the
-   program. Returns the error of an event that Panos has still to deal with, or 0. */
-static result_t wait(void)
-{
-    if (io_waiting) {
-        io_waiting();
-    }
-    if (handler_event_waiting != 0) {
-        return handler_event_error;
-    }
-    hardware_wait();
-    return 0;
-}
-
 static result_t end_of_file(struct stream *stream)
 {
     stream->status |= STATUS_END;
@@ -67,7 +51,7 @@ static result_t read_some(struct stream *stream, uint8_t *to, uint32_t room)
         if (done >= 0) {
             return done;
         }
-        const result_t result = done == LATER ? wait() : end_of_file(stream);
+        const result_t result = done == LATER ? box_wait() : end_of_file(stream);
 
         if (result < 0) {
             return result;
@@ -120,7 +104,7 @@ static result_t write(const struct stream *stream, const uint8_t *from, uint32_t
             continue;
         }
         /* If the reader has gone, nobody will read the rest. */
-        const result_t result = done == LATER ? wait() : Device_Error(IO_END_OF_FILE);
+        const result_t result = done == LATER ? box_wait() : Device_Error(IO_END_OF_FILE);
 
         if (result < 0) {
             return result;

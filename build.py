@@ -15,6 +15,8 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 PORT = HERE.parent / 'decompile'
 sys.path.insert(0, str(PORT))
+sys.path.insert(0, str(PORT / 'tests/disc'))
+import blank
 import compile as compiler
 
 FLAGS = (
@@ -37,6 +39,10 @@ def port_sources():
             if not source.name.startswith(NOT_FOR_BOX):
                 yield source
     yield PORT / 'tests/stand_ins.c'
+
+
+# box/ has procedures of its own with these names, which use the port's.
+RENAMED = {'library.c': 'library_find', 'load.c': 'native_run'}
 
 
 def run(*command, cwd=None):
@@ -73,7 +79,14 @@ def link(output, script, start, objects):
 
 def build_panos(output):
     box = output / 'box'
-    objects = compile_all(box, [*(HERE / 'box').glob('*.c'), *port_sources()])
+    port = list(port_sources())
+    windows = sorted((HERE / 'windows').glob('*.c'))
+    usual = [s for s in port if s.name not in RENAMED]
+    objects = compile_all(box, [*(HERE / 'box').glob('*.c'), *windows, *usual])
+    for source in port:
+        if source.name in RENAMED:
+            name = RENAMED[source.name]
+            objects += compile_all(box, [source], [f'-D{name}=port_{name}'])
     # These two are for a PC, but box/pc.h makes a box look enough like one.
     like_pc = [PORT / 'x86' / f'{name}.c' for name in ('exceptions', 'keyboard')]
     objects += compile_all(box, like_pc, ['-include', str(HERE / 'box/pc.h')])
@@ -103,6 +116,12 @@ def build_kernel(output, small):
     link(small / 'pantheon.bin', HERE / 'kernel/kernel.ld', 'start', [boot, *objects, images])
 
 
+def make_work_disc(output):
+    """Make a disc with the examples from panos/, which is "host:" in Panos."""
+    files = {f.name: f.read_bytes() for f in sorted((HERE / 'panos').iterdir())}
+    output.write_bytes(blank.fat16_with(files, clusters=20000, root_sectors=16))
+
+
 if __name__ == '__main__':
     folder = sys.argv[1] if len(sys.argv) > 1 else HERE.parent / 'build/pantheon'
     where = pathlib.Path(folder).resolve()
@@ -114,4 +133,5 @@ if __name__ == '__main__':
         build_small(output, HERE / 'paint', 'paint')
     build_kernel(where, usual)
     build_kernel(where, rogue)
+    make_work_disc(where / 'examples.img')
     print('built')

@@ -184,6 +184,7 @@ void window_hide(struct window *window)
     window->is_shown = false;
     window->is_open = false;
     pointer_forget(window);
+    events_forget_window(window);
     const bool was_in_front = window == window_in_front();
     take_out(window);
     if (was_in_front) {

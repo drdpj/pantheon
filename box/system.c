@@ -2,6 +2,7 @@
    machine of its own. It leaves out the tests and the small prompt, and adds "pipe:". */
 #include "box.h"
 #include "pc.h"
+#include "../../decompile/io/io_keyboard.h"
 #include "../../decompile/io/io_processor.h"
 #include "../../decompile/io/io_screen.h"
 #include "../../decompile/panos/command.h"
@@ -49,6 +50,22 @@ static void start_store(void)
     Store_Initialise(MODULES_START, MODULES_END, HEAP_START, STACK_TOP);
 }
 
+static void set_string(const char *name, const char *value)
+{
+    (void)GlobalString_SetGlobalString(name, String_LengthS(name), value, String_LengthS(value));
+}
+
+/* Has cc, pascal and link make programs for the processor that this runs on, as "pc:native" does.
+   "pc:native off" is for 32016 programs. Acorn's "!Panos" chooses its own back end, so this comes
+   after that: when Panos first waits for a key. */
+static void choose_native(void)
+{
+    io_waiting = programs_serve_events;
+    set_string("LL$be", "pc:backend-rif");
+    set_string("Alias$link", "pc:nlink");
+    programs_serve_events();
+}
+
 /* Runs Panos's own prompt, again and again. If there is no "!Panos" to say where programs are, they
    are in the working directory and in the image. */
 _Noreturn static void run_prompt(void)
@@ -56,7 +73,8 @@ _Noreturn static void run_prompt(void)
     static const char name[] = "CLI$Path";
     static const char path[] = "@,pc:";
 
-    (void)GlobalString_SetGlobalString(name, sizeof name - 1, path, sizeof path - 1);
+    set_string(name, path);
+    io_waiting = choose_native;
     (void)Program_SetKnownCommandsPath(path, sizeof path - 1);
     for (;;) {
         Command_Initialise();

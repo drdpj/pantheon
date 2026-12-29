@@ -6,7 +6,7 @@ It is an experiment, made in an evening. **It has only been run in QEMU.** The n
 
 - It has a kernel of its own, with pre-emptive multitasking and protected memory.
 - The Panos in each box is the C port in `../decompile`, with its interpreter for programs in 32016 code. Acorn's own programs run unchanged.
-- It has a mouse, and windows that programs can open and draw in.
+- It has a mouse, and windows that programs can open and draw in. Those can be [compiled in Panos itself](docs/panos-programs.md).
 - `pipe:` joins a program in one box to a program in another.
 - All the boxes use the same discs, safely.
 
@@ -14,7 +14,7 @@ It is an experiment, made in an evening. **It has only been run in QEMU.** The n
 
 ## Trying it
 
-The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `43efdde`:
+The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `6340f68`:
 
 ```
 git clone https://github.com/drdpj/panos decompile
@@ -24,7 +24,7 @@ python build.py
 try.cmd
 ```
 
-`build.py` needs gcc for x86, and the port in `../decompile`. `try.cmd` makes a copy of Acorn's disc the first time, and uses that.
+`build.py` needs gcc for x86, and the port in `../decompile`. `try.cmd` makes a copy of Acorn's disc the first time, and one of a disc with examples, and uses those.
 
 | With the mouse | Does |
 |---|---|
@@ -63,6 +63,7 @@ cat adfs::0.$.PanosTests -output pipe:news
 | `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 26 calls |
 | `box/` | What joins the port to the kernel, in place of its `x86/` |
 | `windows/` | What a program needs to have windows. [docs/windows.md](docs/windows.md) explains it |
+| `panos/` | What a program that is compiled in Panos needs to have windows, and two examples |
 | `monitor/`, `paint/` | Two programs with windows |
 | `tests/` | The tests: see below |
 
@@ -76,6 +77,7 @@ cat adfs::0.$.PanosTests -output pipe:news
 
 ## What isn't here
 
+- A modern C compiler. [docs/pcc.md](docs/pcc.md) is a plan for one.
 - A filing system of its own, menus, or a way to start other programs.
 - The Raspberry Pi. The kernel is for x86, though little of `box/` is.
 - The printer and `rs423:`. What is written to them is lost.
