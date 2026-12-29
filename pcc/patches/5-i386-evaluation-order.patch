@@ -1,0 +1,58 @@
+i386: find the side that needs more registers first.
+
+There are six registers. A 64-bit value takes two, and dividing one leaves three. In (g & 7) * (v / w) the left
+side was found first, and kept during the division. The allocator stored it in memory, but then loaded it again
+before the division, until it gave up with "cannot color graph". With the division first there is room.
+
+diff --git a/arch/i386/order.c b/arch/i386/order.c
+index 48c57c2..4c7dcd9 100644
+--- a/arch/i386/order.c
++++ b/arch/i386/order.c
+@@ -145,13 +145,46 @@ setuni(NODE *p, int cookie)
+ 	return 0;
+ }
+ 
++/*
++ * Whether finding p leaves few registers for anything else: 64-bit
++ * arithmetic uses or excludes most of them, and a division or a shift by a
++ * variable needs its own.
++ */
++static int
++costly(NODE *p)
++{
++	int ll = p->n_type == LONGLONG || p->n_type == ULONGLONG;
++	int o = optype(p->n_op);
++	int c = 0, k;
++
++	if (o == BITYPE) {
++		if (p->n_op == DIV || p->n_op == MOD || (ll && p->n_op == MUL))
++			c = ll ? 3 : 2;
++		else if ((p->n_op == LS || p->n_op == RS) && p->n_right->n_op != ICON)
++			c = ll ? 3 : 1;
++		if ((k = costly(p->n_right)) > c)
++			c = k;
++	}
++	if (o != LTYPE && (k = costly(p->n_left)) > c)
++		c = k;
++	return c;
++}
++
+ /*
+  * Set evaluation order of a binary node if it differs from default.
++ * The default counts a 64-bit value as one register, and does not know which
++ * registers an instruction excludes.  So find the costly side first.
+  */
+ int
+ setorder(NODE *p)
+ {
+-	return 0; /* nothing differs on x86 */
++	int l = costly(p->n_left), r = costly(p->n_right);
++
++	if (l == r)
++		return 0;
++	if (r > l)
++		p->n_su |= DORIGHT;
++	return 1;
+ }
+ 
+ /*

@@ -1,0 +1,27 @@
+ccom: reverse a comparison properly when its result is compared with 0 or 1.
+
+andorbr() turns (a == b) != 1 into a != b. But it always wrote EQ there, and always NE for (a != b) == 0, whatever
+the comparison was before. So those two came out as a == b and a != b.
+
+This is in the part that every processor uses.
+
+diff --git a/cc/ccom/trees.c b/cc/ccom/trees.c
+index c6e762c..e2ffb5f 100644
+--- a/cc/ccom/trees.c
++++ b/cc/ccom/trees.c
+@@ -2191,13 +2191,13 @@ andorbr(P1ND *p, int _true, int _false)
+ 				*p = *q;
+ 				p1nfree(q);
+ 				if (o == EQ)
+-					p->n_op = NE; /* toggla */
++					p->n_op = p->n_op == EQ ? NE : EQ;
+ 			} else if (glval(p->n_right) == 1) {
+ 				p1nfree(p->n_right);
+ 				*p = *q;
+ 				p1nfree(q);
+ 				if (o == NE)
+-					p->n_op = EQ; /* toggla */
++					p->n_op = p->n_op == EQ ? NE : EQ;
+ 			} else
+ 				break; /* XXX - should always be false */
+ 			

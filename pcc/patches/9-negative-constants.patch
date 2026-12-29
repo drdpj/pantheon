@@ -1,0 +1,33 @@
+ccom: convert a negative constant properly when the other one is unsigned.
+
+-32768 / 6u is a division of 4294934528. Here the constant got the type, but its value stayed the same, with 64
+bits, so the division was of a much larger number.
+
+This is in the part that every processor uses.
+
+diff --git a/cc/ccom/trees.c b/cc/ccom/trees.c
+index e2ffb5f..28d9269 100644
+--- a/cc/ccom/trees.c
++++ b/cc/ccom/trees.c
+@@ -259,15 +259,18 @@ buildtree(int o, P1ND *l, P1ND *r)
+ 		case MOD:
+ 			/*
+ 			 * Do type propagation for simple types here.
+-			 * The constant value is correct anyway.
++			 * A negative value changes if it becomes unsigned.
+ 			 * Maybe this op shortcut should be removed?
+ 			 */
+ 			if (l->n_sp == NULL && r->n_sp == NULL &&
+ 			    l->n_type < BTMASK && r->n_type < BTMASK) {
+-				if (l->n_type > r->n_type)
++				if (l->n_type > r->n_type) {
+ 					r->n_type = l->n_type;
+-				else
++					slval(r, valcast(glval(r), r->n_type));
++				} else {
+ 					l->n_type = r->n_type;
++					slval(l, valcast(glval(l), l->n_type));
++				}
+ 			}
+ 			/* FALLTHROUGH */
+ 		case ULT:

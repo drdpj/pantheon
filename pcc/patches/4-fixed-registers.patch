@@ -1,0 +1,78 @@
+mip: keep a value out of the way until the operation that needs a fixed register.
+
+Some instructions need an operand in one register, such as the count of a shift in CL. Three things went wrong:
+
+- ckmove() moved an operand to that register before the other side was evaluated, which could then write over
+  it. gencode() makes that move later anyway, as the comment above insnwalk() says it should.
+- For a result in a fixed register, insnwalk() marked that register as in use, and not the one that the
+  allocator chooses. If the other side needed the same one, it was a clash of a register with itself, and
+  AddEdge() ignores those.
+- An operand that is moved to the result's register first must also stay out of the registers that NOLEFT and
+  NORIGHT exclude. Only the operand itself did. So the count and what is shifted could both be in ECX.
+
+This is in the part that every processor uses.
+
+diff --git a/mip/reader.c b/mip/reader.c
+index b9de003..67fa9e0 100644
+--- a/mip/reader.c
++++ b/mip/reader.c
+@@ -1117,19 +1117,16 @@ again:	switch (o = p->n_op) {
+ static void
+ ckmove(NODE *p, NODE *q)
+ {
+-	struct optab *t = &table[TBLIDX(p->n_su)];
+ 	int reg;
+-	char *w;
+ 
+ 	if (q->n_op != REG || p->n_reg == -1)
+ 		return; /* no register */
+ 
+-	/* do we have a need for special reg? */
+-
+-	if ((w = hasneed(t->needs,  p->n_left == q ? cNL : cNR)) != NULL)
+-		reg = w[1];
+-	else
+-		reg = DECRA(p->n_reg, 0);
++	/*
++	 * If a special register is needed, gencode() moves to it when both
++	 * legs are evaluated.  The other leg may use it until then.
++	 */
++	reg = DECRA(p->n_reg, 0);
+ 
+ 	if (reg < 0 || reg == DECRA(q->n_reg, 0))
+ 		return; /* no move necessary */
+diff --git a/mip/regs.c b/mip/regs.c
+index 8962b29..c456a25 100644
+--- a/mip/regs.c
++++ b/mip/regs.c
+@@ -1104,9 +1104,7 @@ insnwalk(NODE *p)
+ 
+ 	/* for special return value registers add moves */
+ 	if ((w = hasneed(q->needs, cNRES)) && p->n_regw != NULL) {
+-		n = w[1];
+-		rv = &ablock[n];
+-		moveadd(p->n_regw, rv);
++		moveadd(p->n_regw, &ablock[(int)w[1]]);
+ 	}
+ 
+ 	/* Check leaves for results in registers */
+@@ -1160,6 +1158,9 @@ insnwalk(NODE *p)
+ 			/* FALLTHROUGH */
+ 		case cNOR:
+ 			addedge_r(p->n_right, &ablock[(int)w[1]]);
++			/* the right side is moved to the result first */
++			if (rv && (q->rewrite & RRIGHT))
++				AddEdge(rv, &ablock[(int)w[1]]);
+ 			break;
+ 		case cNR:
+ 			addalledges(&ablock[(int)w[1]]);
+@@ -1167,6 +1168,9 @@ insnwalk(NODE *p)
+ 			/* FALLTHROUGH */
+ 		case cNOL:
+ 			addedge_r(p->n_left, &ablock[(int)w[1]]);
++			/* the left side is moved to the result first */
++			if (rv && (q->rewrite & RLEFT))
++				AddEdge(rv, &ablock[(int)w[1]]);
+ 			break;
+ 		case cNEVER:
+ 			addalledges(&ablock[(int)w[1]]);

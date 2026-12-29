@@ -1,0 +1,29 @@
+ccom: keep the type when a shift by 0 is left out.
+
+(v << 0) / u with an int v and an unsigned u is an unsigned division. But when the shift was left out, so was
+the conversion to unsigned that it had taken over, and the division had a sign. "+ 0" and "* 1" were right.
+
+diff --git a/cc/ccom/optim.c b/cc/ccom/optim.c
+index 81ac536..8eda089 100644
+--- a/cc/ccom/optim.c
++++ b/cc/ccom/optim.c
+@@ -206,7 +206,7 @@ again:	o = p->n_op;
+ 			if (RV(p) >= sz)
+ 				werror("shift larger than type");
+ 			if (RV(p) == 0)
+-				p = zapleft(p);
++				goto zapright; /* keeps the type */
+ 		}
+ 		break;
+ 
+@@ -244,8 +244,8 @@ again:	o = p->n_op;
+ 			/* avoid larger shifts than type size */
+ 			if (RV(p) >= sz)
+ 				werror("shift larger than type");
+-			if (RV(p) == 0)  
+-				p = zapleft(p);
++			if (RV(p) == 0)
++				goto zapright; /* keeps the type */
+ 		}
+ 		break;
+ 
