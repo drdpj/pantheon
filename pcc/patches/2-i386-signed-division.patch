@@ -1,0 +1,19 @@
+i386: don't change the type of a division when its result is converted.
+
+(unsigned)(v / 128) with an int v became an unsigned division, and so a shift. That is wrong if v is less
+than 0. A shift to the right was left out here already, for the same reason.
+
+diff --git a/arch/i386/local.c b/arch/i386/local.c
+index 04a91259..52d24700 100644
+--- a/arch/i386/local.c
++++ b/arch/i386/local.c
+@@ -578,7 +578,8 @@ clocal(P1ND *p)
+ 
+ 		if (DEUNSIGN(p->n_type) == INT && DEUNSIGN(l->n_type) == INT &&
+ 		    coptype(l->n_op) == BITYPE && l->n_op != COMOP &&
+-		    l->n_op != QUEST && l->n_op != ASSIGN && l->n_op != RS) {
++		    l->n_op != QUEST && l->n_op != ASSIGN && l->n_op != RS &&
++		    l->n_op != DIV && l->n_op != MOD) {
+ 			l->n_type = p->n_type;
+ 			p1nfree(p);
+ 			return l;

@@ -1,0 +1,29 @@
+mip: give a variable that is spilled to save another its place in memory.
+
+When a short-lived value can't be stored, treerewrite() stores a long-lived variable instead. longtemp() gives
+that a place in memory if its r_class is 0, but here it was still the class of its register. So the old colour
+and class were taken for an offset and a register, such as 5(%edx). Also, longsp kept its value for the next
+call, and could point to memory that had been freed.
+
+This is in the part that every processor uses.
+
+diff --git a/mip/regs.c b/mip/regs.c
+index 62e4d606..8962b29b 100644
+--- a/mip/regs.c
++++ b/mip/regs.c
+@@ -2799,6 +2799,7 @@ treerewrite(struct interpass *ipole, REGW *rpole)
+ 	REGW *w, longregs;
+ 
+ 	spole = rpole;
++	longsp = NULL;
+ 
+ 	DLIST_FOREACH(ip, ipole, qelem) {
+ 		if (ip->type != IP_NODE)
+@@ -2818,6 +2819,7 @@ treerewrite(struct interpass *ipole, REGW *rpole)
+ 		} else {
+ 			DLIST_INIT(&longregs, link);
+ 			DLIST_INSERT_AFTER(&longregs, longsp, link);
++			longsp->r_class = 0; /* it has no place in memory yet */
+ 			leafrewrite(ipole, &longregs);
+ 			DLIST_INIT(longsp, link); /* sever back-pointer before longregs dies */
+ 		}

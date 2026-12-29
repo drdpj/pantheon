@@ -1,0 +1,19 @@
+i386: a function that returns a structure removes the address for it.
+
+It ends with "ret $4", as the ABI says. But the caller removed those 4 bytes from the stack too. A loop with
+such a call wrote over its own variables in the end.
+
+diff --git a/arch/i386/code.c b/arch/i386/code.c
+index 4461efb1..267c87e4 100644
+--- a/arch/i386/code.c
++++ b/arch/i386/code.c
+@@ -266,6 +266,9 @@ mycallspec(struct callspec *cs)
+ #endif
+ 	}
+ 	cs->stkadj = (parmoff-ARGINIT)/SZCHAR;
++	/* the called function removes the address for a struct itself */
++	if ((cs->rv.flags & (RV_STRET|RV_ARG0_REG)) == RV_STRET)
++		cs->stkadj -= SZINT/SZCHAR;
+ }
+ #endif
+ 

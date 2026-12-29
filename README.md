@@ -64,6 +64,7 @@ cat adfs::0.$.PanosTests -output pipe:news
 | `box/` | What joins the port to the kernel, in place of its `x86/` |
 | `windows/` | What a program needs to have windows. [docs/windows.md](docs/windows.md) explains it |
 | `panos/` | What a program that is compiled in Panos needs to have windows, and two examples |
+| `pcc/`, [docs/pcc.md](docs/pcc.md) | Compiling C99 for Pantheon on another computer |
 | `monitor/`, `paint/` | Two programs with windows |
 | `tests/` | The tests: see below |
 
@@ -77,7 +78,7 @@ cat adfs::0.$.PanosTests -output pipe:news
 
 ## What isn't here
 
-- A modern C compiler. [docs/pcc.md](docs/pcc.md) is a plan for one.
+- A modern C compiler that runs in a box. [docs/pcc.md](docs/pcc.md) has one that runs on another computer.
 - A filing system of its own, menus, or a way to start other programs.
 - The Raspberry Pi. The kernel is for x86, though little of `box/` is.
 - The printer and `rs423:`. What is written to them is lost.
@@ -87,8 +88,8 @@ cat adfs::0.$.PanosTests -output pipe:news
 
 ## Tests
 
-`sh tests/run.sh ../build/pantheon` runs them all at once, in about a minute. They type at the boxes in QEMU and read the screens. One of them, the rogue, makes calls with nonsense in them and tries what only a kernel may do, while the others must go on. `sh lint.sh` checks the code against the port's [STYLE.md](../decompile/STYLE.md).
+`sh tests/run.sh ../build/pantheon` runs them all at once, in about a minute. They type at the boxes in QEMU and read the screens. One of them, the rogue, makes calls with nonsense in them and tries what only a kernel may do, while the others must go on. `pcc_programs.sh` and `pcc.py` test pcc, and take another minute. `sh lint.sh` checks the code against the port's [STYLE.md](../decompile/STYLE.md).
 
 ## Licence
 
-The new code is MIT, like the port's: see [LICENSE](LICENSE). The kernel and the monitor also have the BBC Micro's character shapes, from `../decompile/io/io_shapes.h`, which says where those are from.
+The new code is MIT, like the port's: see [LICENSE](LICENSE). The kernel and the monitor also have the BBC Micro's character shapes, from `../decompile/io/io_shapes.h`, which says where those are from. The patches in `pcc/` are for pcc, whose own licences are BSD ones. A program that `pcc.py` makes has parts of Robert Smallshire's library in it: `build.sh` puts its licences beside it.
