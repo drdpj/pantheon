@@ -11,12 +11,14 @@ _Noreturn void rogue_main(void); /* NOLINT(misc-use-internal-linkage) */
 uint32_t rogue_exceptions; /* start.S adds to it */
 static uint32_t rounds;
 
-/* Any call but those that would end this program, or keep the discs from the others. */
+/* Any call but those that would end this program or take its stack away, or keep the discs from the
+   others. start.S has its own ways to end an interrupt. */
 static void make_call(void)
 {
     const uint32_t number = random_below(20) == 0 ? random_odd() : random_below(CALL_COUNT + 4);
 
-    if (number == CALL_STOP || number == CALL_DISC_LOCK || number == CALL_LOG) {
+    if (number == CALL_STOP || number == CALL_DISC_LOCK || number == CALL_LOG ||
+        number == CALL_END_INTERRUPT) {
         return;
     }
     (void)ask(number, random_odd(), random_odd(), random_odd(), random_odd());
@@ -43,32 +45,7 @@ static void use_memory(void)
 
 static void use_privilege(void)
 {
-    switch (random_below(8)) {
-    case 0:
-        __asm__ volatile("cli");
-        break;
-    case 1:
-        __asm__ volatile("hlt");
-        break;
-    case 2:
-        __asm__ volatile("movl %0, %%cr3" : : "r"(0));
-        break;
-    case 3:
-        __asm__ volatile("outb %0, %1" : : "a"((uint8_t)0xFE), "Nd"((uint16_t)0x64));
-        break;
-    case 4:
-        __asm__ volatile("int $32"); /* the timer's own */
-        break;
-    case 5:
-        rogue_bad_segments();
-        break;
-    case 6:
-        rogue_odd_flags();
-        break;
-    default:
-        rogue_bad_stack();
-        break;
-    }
+    rogue_tricks[random_below(ROGUE_TRICK_COUNT)]();
 }
 
 /* Windows that are really there, of any size, and drawn in as if they were larger. */

@@ -1,5 +1,5 @@
 /* What a box does when the kernel interrupts it, and the queue of keys. */
-#include "pc.h"
+#include "machine.h"
 #include "../shared/ask.h"
 
 enum {
@@ -41,20 +41,17 @@ static void tick(void)
     }
 }
 
-void interrupt(struct interrupt_frame *frame); /* NOLINT(misc-use-internal-linkage) */
-
-/* start.S calls this for every interrupt. */
-void interrupt(struct interrupt_frame *frame)
+void interrupt(struct interrupt_frame *frame, uint32_t number)
 {
-    if (frame->number == INTERRUPT_TIMER) {
+    if (number == INTERRUPT_TIMER) {
         tick();
-    } else if (frame->number == INTERRUPT_KEY) {
+    } else if (number == INTERRUPT_KEY) {
         while ((inb(KEYBOARD_STATUS) & STATUS_HAS_DATA) != 0) {
             keyboard_interrupt();
         }
     } else {
-        exception(frame);
+        box_exception(frame, number);
         return;
     }
-    frame->eip = system_after_interrupt(frame->eip);
+    *box_place(frame) = system_after_interrupt(*box_place(frame));
 }

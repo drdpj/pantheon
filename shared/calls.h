@@ -1,12 +1,16 @@
 /* What the kernel and the programs in its boxes agree on.
 
-   A box is a program with memory of its own. It asks the kernel for things with interrupt CALL: the
-   number of the call goes in EAX, and up to four arguments in EBX, ECX, EDX and ESI. The result
-   comes back in EAX.
+   A box is a program with memory of its own. It asks the kernel for things with a call, which has a
+   number and up to four arguments. On x86 that is interrupt CALL: the number goes in EAX, and the
+   arguments in EBX, ECX, EDX and ESI. The result comes back in EAX. On ARM it is SVC, with the same
+   things in registers 0 to 4, and the result in 0.
 
-   The kernel also interrupts a box, as a PC interrupts a kernel. It puts the same words on the
-   box's stack that the processor would, and goes on at the entry that the box's image names. The
-   box ends that with an ordinary IRET. */
+   The kernel also interrupts a box, as a machine interrupts a kernel, and goes on at the entry that
+   the box's image names. On x86 it puts the same words on the box's stack that the processor would,
+   and the box ends that with an ordinary IRET. On ARM it puts a struct interrupt_frame there, with
+   its address in register 0 and the number in 1. That is in decompile/pi/frame.h, as are the
+   numbers of the exceptions. Bit 7 of its flags is set if the box didn't allow interrupts, as the
+   processor has that. The box can change all of it, and ends with CALL_END_INTERRUPT. */
 #ifndef CALLS_H
 #define CALLS_H
 
@@ -14,7 +18,7 @@
 #include <stdint.h>
 
 enum {
-    CALL = 0x80, /* the interrupt */
+    CALL = 0x80, /* the interrupt, on x86 */
     MOST_BOXES = 5,
     PAGE_SIZE = 4096,
 };
@@ -48,7 +52,8 @@ struct image {
 
 /* ---- Interrupts ---- */
 
-/* 0 to 31 are the processor's exceptions, with its own numbers. */
+/* 0 to 31 are the processor's exceptions. On x86 they have its own numbers, and on ARM those of
+   decompile/pi/frame.h. */
 enum {
     INTERRUPT_TIMER = 32, /* a hundredth of a second, or more, has gone */
     INTERRUPT_KEY = 33,   /* there is something in the queue of keys */
@@ -126,6 +131,8 @@ enum call {
     CALL_WINDOW_EVENT,   /* takes one, and returns 1, or 0:   struct window_event * */
 
     CALL_LIST, /* describes the boxes:   struct box_report[MOST_BOXES] */
+    CALL_CODE, /* there is a new program here, that the processor must see:   address, length */
+    CALL_END_INTERRUPT, /* goes on with what was interrupted, on ARM:   struct interrupt_frame * */
     CALL_COUNT,
 };
 

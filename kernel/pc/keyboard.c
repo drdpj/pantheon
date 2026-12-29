@@ -1,8 +1,8 @@
 /* The controller that the keyboard and the mouse are on. The BIOS has used it, and may have stopped
    in the middle of something if a key was pressed at the wrong moment. So nothing that it did is
    relied on. */
-#include "desktop.h"
-#include "../../decompile/x86/pc.h"
+#include "../desktop.h"
+#include "../../../decompile/x86/pc.h"
 
 enum {
     DATA = 0x60,

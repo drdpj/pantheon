@@ -70,6 +70,8 @@ void window_move(struct window *window, int32_t left, int32_t top);
 /* Changes how much room the frame has. */
 void window_stretch(struct window *window, uint32_t width, uint32_t height);
 struct area window_outside(const struct window *window);
+/* The text has a zero byte at its end, or fills "size". The copy always has one. */
+void copy_text(char *to, const char *from, uint32_t size);
 void window_redraw(const struct window *window);
 uint32_t window_picture_address(const struct window *window);
 uint32_t window_row_bytes(uint32_t width, uint32_t dot_bytes);
@@ -141,13 +143,6 @@ void pointer_move(int32_t across, int32_t down, uint32_t buttons);
 void pointer_draw_row(int32_t y, int32_t from, int32_t to, uint32_t *row);
 /* The window is about to go. */
 void pointer_forget(const struct window *window);
-
-/* ---- mouse.c ---- */
-
-/* The keyboard's controller must be ready. */
-void mouse_start(void);
-/* The mouse has sent a byte. */
-void mouse_byte(uint8_t byte);
 
 /* ---- events.c: the queue of each box ---- */
 

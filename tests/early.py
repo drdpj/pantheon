@@ -1,4 +1,4 @@
-"""Keys that are pressed while the PC starts must not stop later ones.   usage: early.py KERNEL FOLDER
+"""Keys that are pressed while the machine starts must not stop later ones.   usage: early.py KERNEL FOLDER
 
 A key can come while the BIOS is setting up the keyboard, and then the BIOS may leave it turned off. This happened about once
 in 10 starts before the kernel had keyboard.c. Or many can come before Panos is ready for any.
@@ -30,6 +30,9 @@ def start(press_early):
 def press_many(t):
     for _ in range(300):
         t.ask('sendkey a 1')
+    # QEMU's USB keyboard forgets what is too much for its queue, and that can be that the key was let go.
+    t.wait('the prompt', t.shows('->'), 20)
+    t.press('a')
 
 
 def press_after(seconds):

@@ -2,9 +2,11 @@
 
 The other programs here use it. The port's typist.py does most of the work. The kernel's symbols say where the text of each
 box is, so the kernel must be beside the file that build.py linked it from.
+
+If PI is the name of one of QEMU's Raspberry Pis, such as raspi3b, the kernel is for that. QEMU_PI can say where
+qemu-system-aarch64 is.
 """
 
-import os
 import pathlib
 import re
 import shutil
@@ -20,7 +22,9 @@ import blank
 import typist
 from mouse import Mouse
 
-KERNEL_BASE = 0xC0000000
+PI = typist.PI
+# A kernel for AArch64 has more bits above these.
+KERNEL_BASE, ADDRESS_BITS = 0xC0000000, 0xFFFFFFFF
 PAGE = 4096
 # These follow struct shared, in shared/calls.h.
 COLOURS = 16 + 64 + 8 + 64
@@ -31,22 +35,33 @@ SHARED = CELLS + 32 * 80 * 2 + 8
 def symbol(kernel, name):
     """The physical address of something in the kernel."""
     listing = subprocess.run(
-        ['nm', pathlib.Path(kernel).with_suffix('.exe')], check=True, capture_output=True, text=True
+        ['llvm-nm' if PI else 'nm', pathlib.Path(kernel).with_suffix('.exe')],
+        check=True,
+        capture_output=True,
+        text=True,
     ).stdout
-    return int(re.search(rf'^([0-9a-f]+) \w {name}$', listing, re.MULTILINE)[1], 16) - KERNEL_BASE
+    address = int(re.search(rf'^([0-9a-f]+) \w {name}$', listing, re.MULTILINE)[1], 16)
+    return (address & ADDRESS_BITS) - KERNEL_BASE
+
+
+def loadable(kernel):
+    """QEMU puts a flat 32-bit image in another place than a real Pi does, unless it has the whole ELF file."""
+    is_whole = PI and PI != 'raspi3b'
+    return str(pathlib.Path(kernel).with_suffix('.exe')) if is_whole else kernel
 
 
 class Screen(typist.Typist):
     """Types at the box in front. "box" is the one whose text the checks look at."""
 
-    def __init__(self, kernel, drives=(), options=()):
+    def __init__(self, kernel, drives=(), options=(), pointer='usb-tablet'):
         self.shares = symbol(kernel, 'shares')
         self.box = 1
         self.folder = tempfile.gettempdir()
-        os.environ.pop('PI', None)
         self.mouse = Mouse()
-        options = ['-m', '256', *self.mouse.options, *options]
-        super().__init__(kernel, drives, words='', options=options)
+        # A PC has a mouse, and a Pi has only what is plugged in, which "pointer" is for.
+        usual = ['-device', pointer] if PI else ['-m', '256']
+        options = [*usual, *self.mouse.options, *options]
+        super().__init__(loadable(kernel), drives, words='', options=options)
 
     def __enter__(self):
         super().__enter__()

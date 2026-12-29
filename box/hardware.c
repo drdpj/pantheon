@@ -1,6 +1,7 @@
 /* The hardware layer for a box: decompile/hardware/hardware.h, by way of the kernel. The discs are
    in discs.c, and the keyboard and exceptions are the port's own. */
-#include "pc.h"
+#include "machine.h"
+#include "../../decompile/native/run.h"
 #include "../shared/ask.h"
 
 /* Panos's memory begins at address 0, as on a PC with nothing else. */
@@ -159,6 +160,14 @@ void hardware_wait(void)
     (void)ask(CALL_WAIT, 0, 0, 0, 0);
 }
 
+/* ---- Programs ---- */
+
+/* build.py has the port's own called something else. That does what only a kernel may on ARM. */
+void start_sync(const void *code, uint32_t size)
+{
+    (void)ask(CALL_CODE, address_of(code), size, 0, 0);
+}
+
 /* ---- Stopping ---- */
 
 _Noreturn void hardware_stop(void)
@@ -168,10 +177,15 @@ _Noreturn void hardware_stop(void)
     }
 }
 
-/* Divides by 0. */
+/* Divides by 0. An ARM processor doesn't mind that, so there this is what the port's exceptions.c
+   takes for it. */
 void hardware_fail(void)
 {
+#ifdef __i386__
     uint32_t result = 1;
 
     __asm__ volatile("xorl %%edx, %%edx; divl %%edx" : "+a"(result) : : "edx", "cc");
+#else
+    __asm__ volatile("udf #6");
+#endif
 }

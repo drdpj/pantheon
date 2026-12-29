@@ -1,5 +1,9 @@
 /* The programs that boxes run. Their pages are used as they are here, so they begin on a page. */
+#ifdef __ELF__
+        .section .images, "a"
+#else
         .section .images, "dr"
+#endif
         .balign 4096
         .globl image_panos
 image_panos:

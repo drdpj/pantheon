@@ -1,9 +1,9 @@
-"""An ordinary PS/2 mouse, which only says how far it has moved.   usage: plain_mouse.py KERNEL FOLDER"""
+"""An ordinary mouse, for PS/2 or for USB on a Pi, which only says how far it has moved.   usage: plain_mouse.py KERNEL FOLDER"""
 
 import sys
 import time
 
-from screen import Screen
+from screen import PI, Screen
 
 FRONT = 0xFFC040
 
@@ -15,7 +15,8 @@ def move(screen, times, across, down):
         time.sleep(0.04)
 
 
-with Screen(sys.argv[1], options=['-machine', 'vmport=off']) as t:
+options = [] if PI else ['-machine', 'vmport=off']
+with Screen(sys.argv[1], options=options, pointer='usb-mouse') as t:
     t.wait('the prompt', t.is_ready, 20)
     t.wait('the paint window', lambda: t.dots().at(1300, 380) == 0xFFFFFF, 10)
     # The pointer begins in the middle, at 800, 512. The title of the paint window is at 1300, 170.

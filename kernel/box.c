@@ -1,14 +1,6 @@
 /* Boxes: starting them, stopping them, and interrupting them. */
 #include "desktop.h"
 
-enum {
-    USER_CODE = 0x1B,
-    USER_DATA = 0x23,
-    INTERRUPTS_ON = 0x200, /* in EFLAGS */
-    ALWAYS_SET = 0x002,
-    CHANGED_BY_BOX = 0xCD5, /* the flags that say what the last instruction found */
-};
-
 extern const struct image image_panos;
 extern const struct image image_monitor;
 extern const struct image image_paint;
@@ -32,15 +24,6 @@ static union {
 /* Gives a box new memory, and has it begin. The options stay as they were. */
 void box_start(struct box *box)
 {
-    const struct registers first = {
-        .eip = box->image->start,
-        .cs = USER_CODE,
-        .eflags = INTERRUPTS_ON | ALWAYS_SET,
-        .esp = box->image->stack,
-        .ss = USER_DATA,
-    };
-    /* These are the x87's state after FNINIT. */
-    const struct float_state floats = {{0xFFFF037F, 0xFFFF0000, 0xFFFFFFFF}};
     struct shared *shared = box->shared;
     char options[OPTIONS_SIZE];
 
@@ -48,10 +31,9 @@ void box_start(struct box *box)
     clear_bytes(shared, sizeof *shared);
     copy_bytes(shared->options, options, sizeof options);
     shared->number = (uint32_t)(box - boxes) + 1;
-    shared->ticks = interrupts_ticks;
+    shared->ticks = kernel_ticks;
     schedule_forget(box);
-    box->registers = first;
-    box->floats = floats;
+    machine_begin(box);
     box->has_tick = false;
     box->has_key = false;
     box->reason = 0;
@@ -116,25 +98,12 @@ void box_stop(struct box *box, uint32_t reason)
 
 /* ---- Interrupting ---- */
 
-/* Puts the words on the box's stack that the processor puts there for a kernel. If the box may not
-   be interrupted, the flags on the stack say so, and its entry leaves it that way. */
 void box_interrupt(struct box *box, uint32_t number, uint32_t error)
 {
-    struct registers *registers = &box->registers;
-    const uint32_t flags = box->shared->allowed != 0 ? registers->eflags
-                                                     : registers->eflags & ~(uint32_t)INTERRUPTS_ON;
-    const uint32_t words[] = {number, error, registers->eip, registers->cs, flags};
-    const uint32_t place = registers->esp - sizeof words;
-
-    if (box->image->interrupt == 0 || !space_prepare(&box->space, place, sizeof words, true)) {
+    if (box->image->interrupt == 0 || !machine_interrupt(box, number, error)) {
         box_stop(box, number);
         return;
     }
-    space_use(&box->space);
-    copy_bytes((void *)(uintptr_t)place, words, sizeof words);
-    registers->esp = place;
-    registers->eip = box->image->interrupt;
-    registers->eflags = (registers->eflags & CHANGED_BY_BOX) | INTERRUPTS_ON | ALWAYS_SET;
     box->shared->allowed = 0;
 }
 

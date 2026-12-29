@@ -3,7 +3,7 @@
 #include "kernel.h"
 
 static struct box *preferred;
-static const struct box *has_floats; /* the box whose numbers are in the x87 */
+static const struct box *has_floats; /* the box whose numbers are in the processor */
 
 void schedule_prefer(struct box *box)
 {
@@ -28,8 +28,8 @@ void schedule_tick(void)
     }
     for (uint32_t i = 0; i < MOST_BOXES; i++) {
         boxes[i].has_tick = true;
-        boxes[i].shared->ticks = interrupts_ticks;
-        if (interrupts_ticks % TICKS_IN_SECOND == 0) {
+        boxes[i].shared->ticks = kernel_ticks;
+        if (kernel_ticks % TICKS_IN_SECOND == 0) {
             boxes[i].used_last = boxes[i].used;
             boxes[i].used = 0;
         }
@@ -88,7 +88,7 @@ static void deliver(struct box *box)
     }
 }
 
-/* Has the x87 work with this box's numbers. */
+/* Has the processor work with this box's numbers. */
 static void use_floats(struct box *box)
 {
     if (has_floats == box) {
@@ -96,19 +96,19 @@ static void use_floats(struct box *box)
     }
     for (uint32_t i = 0; i < MOST_BOXES; i++) {
         if (has_floats == &boxes[i]) {
-            __asm__ volatile("fnsave %0" : "=m"(boxes[i].floats));
+            machine_keep_floats(&boxes[i].floats);
         }
     }
-    __asm__ volatile("frstor %0" : : "m"(box->floats));
+    machine_use_floats(&box->floats);
     has_floats = box;
 }
 
-/* Nothing can go on until the next interrupt. This is the only time that the kernel allows any. */
+/* Nothing can go on until the next interrupt. */
 static void wait_for_interrupt(void)
 {
     box_current = 0;
     space_use(0);
-    __asm__ volatile("sti; hlt; cli" : : : "memory");
+    machine_wait();
 }
 
 _Noreturn void schedule_go_on(void)

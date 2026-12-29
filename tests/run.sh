@@ -1,28 +1,38 @@
 #!/bin/sh
-# Runs all the tests, at the same time as each other.   usage: run.sh BUILD_FOLDER
-# Needs QEMU and Python. PYTHON and QEMU can say where they are.
+# Runs all the tests, at the same time as each other.   usage: run.sh BUILD_FOLDER [MACHINE...]
+# A machine is pc, pi64 or pi32, as in build.py, and pc is the usual one. pi32 is run as a Pi Zero.
+# Needs QEMU and Python, and llvm-nm for a Pi. PYTHON, QEMU and QEMU_PI can say where they are.
 here=$(dirname "$0")
 output=$1
+shift
 
-# run TEST KERNEL_FOLDER
+# run TEST FOLDER KERNEL_FOLDER
 run() {
     began=$(date +%s)
-    "${PYTHON:-python3}" "$here/$1.py" "$output/$2/pantheon.bin" "$output" >"$output/$1.txt" 2>&1
+    "${PYTHON:-python3}" "$here/$1.py" "$2/$3/pantheon.bin" "$2" >"$2/$1.txt" 2>&1
     result=$?
     echo "== $1, in $(($(date +%s) - began)) seconds"
-    cat "$output/$1.txt"
+    cat "$2/$1.txt"
     return $result
 }
 
-tests=
-for test in boxes pipes discs early windows plain_mouse programs; do
-    run $test usual &
-    tests="$tests $!"
-done
-run rogue rogue &
-tests="$tests $!"
 bad=0
-for test in $tests; do
-    wait "$test" || bad=1
+for machine in ${*:-pc}; do
+    echo "== $machine"
+    case $machine in
+    pc) folder=$output; unset PI ;;
+    pi64) folder=$output/pi64; export PI=raspi3b ;;
+    pi32) folder=$output/pi32; export PI=raspi0 ;;
+    esac
+    tests=
+    for test in boxes pipes discs early windows plain_mouse programs; do
+        run $test "$folder" usual &
+        tests="$tests $!"
+    done
+    run rogue "$folder" rogue &
+    tests="$tests $!"
+    for test in $tests; do
+        wait "$test" || bad=1
+    done
 done
 exit $bad

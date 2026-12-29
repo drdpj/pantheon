@@ -13,6 +13,17 @@ static struct window windows[MOST_BOXES][PLACES];
 static struct window *order[MOST_BOXES * PLACES];
 static uint32_t count;
 
+void copy_text(char *to, const char *from, uint32_t size)
+{
+    uint32_t length = 0;
+
+    while (length < size - 1 && from[length]) {
+        to[length] = from[length];
+        length++;
+    }
+    clear_bytes(to + length, size - length);
+}
+
 /* ---- Finding them ---- */
 
 struct window *window_at_depth(uint32_t depth)

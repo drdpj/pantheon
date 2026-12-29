@@ -1,4 +1,5 @@
-/* The hard discs, for all the boxes. decompile/x86/ata.c does the work.
+/* The hard discs, for all the boxes. decompile/x86/ata.c does the work on a PC, and
+   decompile/pi/card.c on a Pi.
 
    Each box has a filing system of its own, which remembers parts of the disc. So a box takes the
    lock for each thing that it does with files, such as saving one. When it is given the lock it
@@ -6,7 +7,7 @@
    remembers. */
 #include "kernel.h"
 #include "../../decompile/disc/blocks.h"
-#include "../../decompile/x86/pc.h"
+#include "../../decompile/hardware/hardware.h"
 
 enum {
     MOST_CHANGES = 0x7FFFFFFF, /* so that the number is never negative */

@@ -4,10 +4,13 @@
 
 #include "../../shared/calls.h"
 
-/* start.S: calls with nonsense in registers that C can't change */
-void rogue_bad_segments(void);
-void rogue_bad_stack(void);
-void rogue_odd_flags(void);
+enum {
+    ROGUE_TRICK_COUNT = 8,
+};
+
+/* start.S: things that only a kernel may do, and calls with nonsense in registers that C can't
+   change */
+extern void (*const rogue_tricks[ROGUE_TRICK_COUNT])(void);
 extern uint32_t rogue_exceptions; /* how many there have been */
 
 /* numbers.c: the same numbers each time that the rogue runs */

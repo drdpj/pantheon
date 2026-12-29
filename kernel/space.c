@@ -4,34 +4,29 @@
 #include "../windows/window.h"
 
 enum {
-    THERE = 1,
-    WRITABLE = 2,
-    FOR_BOX = 4,
-    FLAGS = PAGE_SIZE - 1,
-    ENTRIES = PAGE_SIZE / 4,
-    KERNEL_ENTRY = KERNEL_BASE >> 22,
+    IN_PAGE = PAGE_SIZE - 1,
 };
 
 /* What an entry of a table or directory leads to. */
-static void *page_of(uint32_t entry)
+static void *page_of(entry_t entry)
 {
-    return (void *)(uintptr_t)((entry & ~(uint32_t)FLAGS) + KERNEL_BASE);
+    return (void *)(KERNEL_BASE + entry_physical(entry));
 }
 
 /* The entry for an address, or null if it needs a new table and there is no memory for one. */
-static uint32_t *find_entry(const struct space *space, uint32_t address)
+static entry_t *find_entry(const struct space *space, uint32_t address)
 {
-    uint32_t *in_directory = &space->directory[address >> 22];
+    entry_t *in_directory = directory_entry(space->directory, address >> DIRECTORY_SHIFT);
 
-    if ((*in_directory & THERE) == 0) {
+    if (!entry_is_there(*in_directory)) {
         const void *table = memory_take();
 
         if (!table) {
             return 0;
         }
-        *in_directory = memory_physical(table) | THERE | WRITABLE | FOR_BOX;
+        entry_set_table(in_directory, memory_physical(table));
     }
-    return (uint32_t *)page_of(*in_directory) + (address / PAGE_SIZE % ENTRIES);
+    return (entry_t *)page_of(*in_directory) + (address / PAGE_SIZE % TABLE_COUNT);
 }
 
 /* A page of the image that can only be read is the kernel's own, for every box with that image. */
@@ -41,12 +36,12 @@ static bool is_only_read(const struct space *space, uint32_t address)
 }
 
 /* Gives a box the page at an address that has none yet. */
-static bool add_page(struct space *space, uint32_t *entry, uint32_t address)
+static bool add_page(struct space *space, entry_t *entry, uint32_t address)
 {
     const uint8_t *in_image = (const uint8_t *)space->image + (address - BOX_IMAGE);
 
     if (is_only_read(space, address)) {
-        *entry = memory_physical(in_image) | THERE | FOR_BOX;
+        entry_set_page(entry, memory_physical(in_image), false);
         return true;
     }
     void *page = memory_take();
@@ -56,7 +51,7 @@ static bool add_page(struct space *space, uint32_t *entry, uint32_t address)
     if (address >= BOX_IMAGE && address < space->image->end) {
         copy_bytes(page, in_image, PAGE_SIZE);
     }
-    *entry = memory_physical(page) | THERE | WRITABLE | FOR_BOX;
+    entry_set_page(entry, memory_physical(page), true);
     space->pages++;
     return true;
 }
@@ -80,13 +75,13 @@ bool space_prepare(struct space *space, uint32_t address, uint32_t length, bool 
     if (!is_for_box(address, length)) {
         return false;
     }
-    for (uint32_t page = address & ~(uint32_t)FLAGS; page < address + length; page += PAGE_SIZE) {
-        uint32_t *entry = find_entry(space, page);
+    for (uint32_t page = address & ~(uint32_t)IN_PAGE; page < address + length; page += PAGE_SIZE) {
+        entry_t *entry = find_entry(space, page);
 
         /* Only space_add makes the pages of windows. */
         if (!entry ||
-            ((*entry & THERE) == 0 && (page >= BOX_WINDOWS || !add_page(space, entry, page))) ||
-            (writes && (*entry & WRITABLE) == 0)) {
+            (!entry_is_there(*entry) && (page >= BOX_WINDOWS || !add_page(space, entry, page))) ||
+            (writes && !entry_is_writable(*entry))) {
             return false;
         }
     }
@@ -98,14 +93,14 @@ bool space_prepare(struct space *space, uint32_t address, uint32_t length, bool 
 bool space_add(struct space *space, uint32_t address, uint32_t length)
 {
     for (uint32_t at = 0; at < length; at += PAGE_SIZE) {
-        uint32_t *entry = find_entry(space, address + at);
+        entry_t *entry = find_entry(space, address + at);
         const void *page = entry ? memory_take() : 0;
 
         if (!page) {
             space_remove(space, address, at);
             return false;
         }
-        *entry = memory_physical(page) | THERE | WRITABLE | FOR_BOX;
+        entry_set_page(entry, memory_physical(page), true);
         space->pages++;
     }
     return true;
@@ -114,11 +109,11 @@ bool space_add(struct space *space, uint32_t address, uint32_t length)
 void space_remove(struct space *space, uint32_t address, uint32_t length)
 {
     for (uint32_t at = 0; at < length; at += PAGE_SIZE) {
-        uint32_t *entry = find_entry(space, address + at);
+        entry_t *entry = find_entry(space, address + at);
 
-        if (entry && (*entry & THERE) != 0) {
+        if (entry && entry_is_there(*entry)) {
             memory_give_back(page_of(*entry));
-            *entry = 0;
+            entry_clear(entry);
             space->pages--;
         }
     }
@@ -126,14 +121,16 @@ void space_remove(struct space *space, uint32_t address, uint32_t length)
 
 const uint8_t *space_find(const struct space *space, uint32_t address)
 {
-    const uint32_t in_directory = space->directory ? space->directory[address >> 22] : 0;
+    const entry_t in_directory =
+        space->directory ? *directory_entry(space->directory, address >> DIRECTORY_SHIFT) : 0;
 
-    if ((in_directory & THERE) == 0) {
+    if (!entry_is_there(in_directory)) {
         return 0;
     }
-    const uint32_t entry = ((const uint32_t *)page_of(in_directory))[address / PAGE_SIZE % ENTRIES];
+    const entry_t entry =
+        ((const entry_t *)page_of(in_directory))[address / PAGE_SIZE % TABLE_COUNT];
 
-    return (entry & THERE) != 0 ? (const uint8_t *)page_of(entry) + (address & FLAGS) : 0;
+    return entry_is_there(entry) ? (const uint8_t *)page_of(entry) + (address & IN_PAGE) : 0;
 }
 
 /* ---- Making and ending ---- */
@@ -146,26 +143,24 @@ bool space_make(struct space *space, const struct image *image, struct shared *s
     if (!space->directory) {
         return false;
     }
-    for (uint32_t i = KERNEL_ENTRY; i < ENTRIES; i++) {
-        space->directory[i] = boot_directory[i];
-    }
+    machine_begin_directory(space->directory);
     for (uint32_t at = 0; at < sizeof *shared; at += PAGE_SIZE) {
-        uint32_t *entry = find_entry(space, BOX_SHARED + at);
+        entry_t *entry = find_entry(space, BOX_SHARED + at);
 
         if (!entry) {
             space_destroy(space);
             return false;
         }
-        *entry = memory_physical((const uint8_t *)shared + at) | THERE | WRITABLE | FOR_BOX;
+        entry_set_page(entry, memory_physical((const uint8_t *)shared + at), true);
     }
     return true;
 }
 
 /* Gives back the pages in a table. Those that the box can't write are the kernel's. */
-static void destroy_table(uint32_t *table)
+static void destroy_table(const entry_t *table)
 {
-    for (uint32_t i = 0; i < ENTRIES; i++) {
-        if ((table[i] & (THERE | WRITABLE)) == (THERE | WRITABLE)) {
+    for (uint32_t i = 0; i < TABLE_COUNT; i++) {
+        if (entry_is_there(table[i]) && entry_is_writable(table[i])) {
             memory_give_back(page_of(table[i]));
         }
     }
@@ -177,12 +172,14 @@ void space_destroy(struct space *space)
     if (!space->directory) {
         return;
     }
-    for (uint32_t i = 0; i < KERNEL_ENTRY; i++) {
-        if ((space->directory[i] & THERE) != 0) {
-            uint32_t *table = page_of(space->directory[i]);
+    for (uint32_t i = 0; i < DIRECTORY_COUNT; i++) {
+        const entry_t entry = *directory_entry(space->directory, i);
+
+        if (entry_is_there(entry)) {
+            entry_t *table = page_of(entry);
 
             /* The shared pages stay, as the kernel shows what is in them. */
-            if (i != BOX_SHARED >> 22) {
+            if (i != BOX_SHARED >> DIRECTORY_SHIFT) {
                 destroy_table(table);
             }
             memory_give_back(table);
@@ -195,7 +192,5 @@ void space_destroy(struct space *space)
 
 void space_use(const struct space *space)
 {
-    const uint32_t *directory = space && space->directory ? space->directory : boot_directory;
-
-    __asm__ volatile("movl %0, %%cr3" : : "r"(memory_physical(directory)) : "memory");
+    machine_use_directory(space ? space->directory : 0);
 }

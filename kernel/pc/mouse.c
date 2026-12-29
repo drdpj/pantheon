@@ -3,7 +3,7 @@
    QEMU and VMware can also say where the pointer of the computer outside is. That is better, as
    that pointer then needn't be caught in the machine's window. It still sends the three bytes, but
    only to say that there is something to ask for. */
-#include "desktop.h"
+#include "../desktop.h"
 
 enum {
     MOUSE_USUAL = 0xF6, /* commands for the mouse */

@@ -1,14 +1,11 @@
 /* The calls that boxes make. calls.h says what each does. A box can give any arguments at all, so
-   each piece of its memory is checked before the kernel uses it. */
+   each piece of its memory is checked before the kernel uses it. The address may be an odd one,
+   which not every processor allows for a word. copy_bytes sees to that. */
 #include "desktop.h"
-#include "../../decompile/x86/pc.h"
+#include "../../decompile/hardware/hardware.h"
 
 enum {
     DISC_BLOCK = 512,
-};
-
-struct arguments {
-    uint32_t a, b, c, d;
 };
 
 static void *pointer(uint32_t address)
@@ -29,7 +26,7 @@ static bool can_write(struct box *box, uint32_t address, uint32_t length)
 
 /* ---- Each group of calls ---- */
 
-static int32_t log_call(struct box *box, const struct arguments *is)
+static int32_t log_call(struct box *box, const struct call_arguments *is)
 {
     if (is->b > PAGE_SIZE || !can_read(box, is->a, is->b)) {
         return CALL_REFUSED;
@@ -38,7 +35,7 @@ static int32_t log_call(struct box *box, const struct arguments *is)
     return 0;
 }
 
-static int32_t date_call(struct box *box, const struct arguments *is)
+static int32_t date_call(struct box *box, const struct call_arguments *is)
 {
     struct date now;
 
@@ -47,16 +44,28 @@ static int32_t date_call(struct box *box, const struct arguments *is)
     }
     hardware_read_date(&now);
     const struct calls_date date = {now.year, now.month, now.day, now.hour, now.minute, now.second};
-    *(struct calls_date *)pointer(is->a) = date;
+    copy_bytes(pointer(is->a), &date, sizeof date);
     return 0;
 }
 
-static int32_t list_call(struct box *box, const struct arguments *is)
+static int32_t list_call(struct box *box, const struct call_arguments *is)
 {
-    if (!can_write(box, is->a, MOST_BOXES * sizeof(struct box_report))) {
+    struct box_report reports[MOST_BOXES];
+
+    if (!can_write(box, is->a, sizeof reports)) {
         return CALL_REFUSED;
     }
-    box_list(pointer(is->a));
+    box_list(reports);
+    copy_bytes(pointer(is->a), reports, sizeof reports);
+    return 0;
+}
+
+static int32_t code_call(struct box *box, const struct call_arguments *is)
+{
+    if (!can_read(box, is->a, is->b)) {
+        return CALL_REFUSED;
+    }
+    machine_sync_code(is->a, is->b);
     return 0;
 }
 
@@ -66,7 +75,7 @@ void sound_play_for(const struct box *box)
     hardware_play(box ? box->note : 0);
 }
 
-static int32_t play_call(struct box *box, const struct arguments *is)
+static int32_t play_call(struct box *box, const struct call_arguments *is)
 {
     const struct window *front = window_in_front();
 
@@ -78,7 +87,7 @@ static int32_t play_call(struct box *box, const struct arguments *is)
 }
 
 /* Reading and writing need the lock, so that no box can spoil what another is doing. */
-static int32_t disc_transfer(struct box *box, const struct arguments *is, bool writes)
+static int32_t disc_transfer(struct box *box, const struct call_arguments *is, bool writes)
 {
     if (is->c > DISC_MOST_BLOCKS || !disc_is_locked_by(box)) {
         return CALL_REFUSED;
@@ -93,7 +102,7 @@ static int32_t disc_transfer(struct box *box, const struct arguments *is, bool w
                : CALL_REFUSED;
 }
 
-static int32_t pipe_open_call(struct box *box, const struct arguments *is)
+static int32_t pipe_open_call(struct box *box, const struct call_arguments *is)
 {
     if (is->b == 0 || is->b > PIPE_NAME_SIZE || !can_read(box, is->a, is->b)) {
         return CALL_REFUSED;
@@ -101,13 +110,13 @@ static int32_t pipe_open_call(struct box *box, const struct arguments *is)
     return pipe_open(box, pointer(is->a), is->b, is->c != 0);
 }
 
-static int32_t pipe_read_call(struct box *box, const struct arguments *is)
+static int32_t pipe_read_call(struct box *box, const struct call_arguments *is)
 {
     return can_write(box, is->b, is->c) ? pipe_read(box, is->a, pointer(is->b), is->c)
                                         : CALL_REFUSED;
 }
 
-static int32_t pipe_write_call(struct box *box, const struct arguments *is)
+static int32_t pipe_write_call(struct box *box, const struct call_arguments *is)
 {
     return can_read(box, is->b, is->c) ? pipe_write(box, is->a, pointer(is->b), is->c)
                                        : CALL_REFUSED;
@@ -115,9 +124,9 @@ static int32_t pipe_write_call(struct box *box, const struct arguments *is)
 
 /* ---- Choosing one ---- */
 
-static int32_t box_call(struct box *box, uint32_t number, const struct arguments *is)
+static int32_t box_call(struct box *box, const struct call_arguments *is)
 {
-    switch (number) {
+    switch (is->number) {
     case CALL_DELIVER:
         return 0;
     case CALL_WAIT:
@@ -134,14 +143,16 @@ static int32_t box_call(struct box *box, uint32_t number, const struct arguments
         return play_call(box, is);
     case CALL_LIST:
         return list_call(box, is);
+    case CALL_CODE:
+        return code_call(box, is);
     default:
         return CALL_REFUSED;
     }
 }
 
-static int32_t device_call(struct box *box, uint32_t number, const struct arguments *is)
+static int32_t device_call(struct box *box, const struct call_arguments *is)
 {
-    switch (number) {
+    switch (is->number) {
     case CALL_DISC_SIZE:
         return (int32_t)disc_size(is->a);
     case CALL_DISC_READ:
@@ -169,17 +180,19 @@ static int32_t device_call(struct box *box, uint32_t number, const struct argume
 
 void calls_obey(struct box *box)
 {
-    const struct registers *registers = &box->registers;
-    const uint32_t number = registers->eax;
-    const struct arguments is = {registers->ebx, registers->ecx, registers->edx, registers->esi};
+    const struct call_arguments is = machine_get_call(box);
     int32_t result;
 
-    if (number >= CALL_WINDOW_OPEN && number <= CALL_WINDOW_EVENT) {
-        result = window_call(box, number, is.a, is.b, is.c);
-    } else if (number >= CALL_DISC_SIZE && number <= CALL_PIPE_CLOSE) {
-        result = device_call(box, number, &is);
-    } else {
-        result = box_call(box, number, &is);
+    if (is.number == CALL_END_INTERRUPT) {
+        machine_end_interrupt(box, is.a);
+        return;
     }
-    box->registers.eax = (uint32_t)result;
+    if (is.number >= CALL_WINDOW_OPEN && is.number <= CALL_WINDOW_EVENT) {
+        result = window_call(box, is.number, is.a, is.b, is.c);
+    } else if (is.number >= CALL_DISC_SIZE && is.number <= CALL_PIPE_CLOSE) {
+        result = device_call(box, &is);
+    } else {
+        result = box_call(box, &is);
+    }
+    machine_set_result(box, result);
 }

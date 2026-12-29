@@ -8,51 +8,39 @@
 
 #include "../shared/calls.h"
 
-/* All the PC's memory, up to MOST_MEMORY, can be reached from KERNEL_BASE up. */
-#define KERNEL_BASE 0xC0000000u
-#define SCREEN_BASE 0xF0000000u /* the video chip's memory */
+#ifdef __i386__
+#include "pc/machine.h"
+#else
+#include "pi/machine.h"
+#endif
 
 enum {
     MOST_MEMORY = 512 * 1024 * 1024,
 };
 
-/* What the processor and boot.S put on the stack. The last two are only there if a box was going
-   on, and not the kernel. */
-struct registers {
-    uint32_t edi, esi, ebp, unused, ebx, edx, ecx, eax;
-    uint32_t number;
-    uint32_t error;
-    uint32_t eip, cs, eflags;
-    uint32_t esp, ss;
-};
-
-/* ---- boot.S ---- */
+/* ---- boot.S, or boot32.S or boot64.S ---- */
 
 /* Goes on with a box. */
 _Noreturn void boot_resume(const struct registers *registers);
-void boot_load_tables(void);
-extern uint32_t boot_directory[]; /* the kernel's own page directory */
 extern uint8_t boot_stack_top[];
-extern const uint32_t boot_entries[];
 extern uint8_t kernel_end[];
 
 /* ---- memory.c: pages of memory ---- */
 
-void memory_start(uint32_t size);
+/* Everything between two physical addresses is free. */
+void memory_begin(uint32_t start, uint32_t end);
 /* Returns a page of zeros, or null if there are no more. */
 void *memory_take(void);
 extern uint32_t memory_free_count; /* pages */
 void memory_give_back(void *page);
 /* The address that the processor's tables want, for something in the kernel. */
 uint32_t memory_physical(const void *address);
-/* Makes the video chip's memory appear at SCREEN_BASE. */
-void memory_map_screen(uint32_t physical);
 
 /* ---- space.c: the memory of a box ---- */
 
 struct space {
-    uint32_t *directory; /* a page */
-    uint32_t pages;      /* how many it has, without tables */
+    entry_t *directory; /* a page */
+    uint32_t pages;     /* how many it has, without tables */
     const struct image *image;
 };
 
@@ -72,11 +60,6 @@ void space_remove(struct space *space, uint32_t address, uint32_t length);
 const uint8_t *space_find(const struct space *space, uint32_t address);
 
 /* ---- box.c ---- */
-
-/* The x87's registers, as FNSAVE leaves them. */
-struct float_state {
-    uint32_t words[27];
-};
 
 struct box {
     struct registers registers;
@@ -113,37 +96,62 @@ void box_list(struct box_report *reports);
 void schedule_tick(void);
 /* This box should go on next, as someone is typing at it. */
 void schedule_prefer(struct box *box);
-/* The box begins again, so its numbers in the x87 are no use. */
+/* The box begins again, so its numbers in the processor are no use. */
 void schedule_forget(const struct box *box);
 /* Goes on with whichever box has its turn. */
 _Noreturn void schedule_go_on(void);
 
-/* ---- interrupts.c ---- */
+/* ---- kernel.c ---- */
 
-void interrupts_begin(void);
-extern uint32_t interrupts_ticks;
+/* The machine is ready, but for its screen and interrupts. Starts all the rest. "begin" has the
+   interrupts begin. */
+_Noreturn void kernel_begin(const char *options, void (*begin)(void));
+/* A hundredth of a second has gone. */
+void kernel_tick(void);
+extern uint32_t kernel_ticks;
 
-/* ---- keyboard.c: the controller that the keyboard and mouse are on ---- */
+/* ---- machine.c in pc/ or pi/: what the processor does ---- */
 
-void keyboard_begin(void);
-/* Sends a byte to the mouse, and returns its answer. */
-uint8_t keyboard_ask_mouse(uint8_t byte);
-/* Takes all that has arrived, from either of them. */
-void keyboard_interrupt_happened(void);
+struct call_arguments {
+    uint32_t number;
+    uint32_t a, b, c, d;
+};
+
+/* Has the box begin at the start of its program. */
+void machine_begin(struct box *box);
+/* Has the box go on at its interrupt entry. Returns false if its stack isn't in its memory. */
+bool machine_interrupt(struct box *box, uint32_t number, uint32_t error);
+/* CALL_END_INTERRUPT: goes on with what was interrupted. */
+void machine_end_interrupt(struct box *box, uint32_t address);
+/* What the box has just asked for. */
+struct call_arguments machine_get_call(const struct box *box);
+void machine_set_result(struct box *box, int32_t result);
+/* The registers for real numbers. */
+void machine_keep_floats(struct float_state *floats);
+void machine_use_floats(const struct float_state *floats);
+/* The directory of a box, or null for none. */
+void machine_use_directory(const entry_t *directory);
+void machine_begin_directory(entry_t *directory);
+/* The box has put a program in this piece of its memory, which it may use. */
+void machine_sync_code(uint32_t address, uint32_t length);
+/* Waits for an interrupt, and deals with it. */
+void machine_wait(void);
+_Noreturn void machine_halt(void);
 
 /* ---- calls.c ---- */
 
 void calls_obey(struct box *box);
 
-/* ---- video.c: the video chip ---- */
+/* ---- video.c in pc/ or pi/ ---- */
 
-/* The chip wants a width that 8 goes into. */
+/* The PC's chip wants a width that 8 goes into. */
 enum {
     SCREEN_WIDTH = 1600,
     SCREEN_HEIGHT = 1024,
 };
 
-/* Returns the screen, with a word for each dot, or null if the PC hasn't the right chip. */
+/* Returns the screen, with a word for each dot, or null if there is none that this can
+   use. */
 uint32_t *video_start(void);
 
 /* ---- front.c: the keyboard. desktop.h has the rest of what is on the screen ---- */
@@ -184,10 +192,10 @@ void log_number(uint32_t number);
 void log_line(const struct box *box, const char *text, uint32_t length);
 _Noreturn void log_panic(const char *text, uint32_t number);
 
-/* ---- bytes.c ---- */
+/* ---- bytes.c in pc/ or pi/ ---- */
 
+/* Neither piece may be part of the other. */
 void copy_bytes(void *to, const void *from, uint32_t length);
 void clear_bytes(void *to, uint32_t length);
-void copy_text(char *to, const char *from, uint32_t size);
 
 #endif

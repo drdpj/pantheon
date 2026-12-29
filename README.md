@@ -1,6 +1,6 @@
 # Pantheon
 
-A small operating system for a PC, which runs several copies of Panos at once, and other programs beside them. Each has a **box**: memory of its own, a picture, and a share of the processor. A box that goes wrong doesn't disturb the others.
+A small operating system for a PC or a Raspberry Pi, which runs several copies of Panos at once, and other programs beside them. Each has a **box**: memory of its own, a picture, and a share of the processor. A box that goes wrong doesn't disturb the others.
 
 It is an experiment, made in an evening. **It has only been run in QEMU.** The name is a place for all the gods, and can be changed.
 
@@ -14,7 +14,7 @@ It is an experiment, made in an evening. **It has only been run in QEMU.** The n
 
 ## Trying it
 
-The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `6340f68`:
+The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `b3ff676`:
 
 ```
 git clone https://github.com/drdpj/panos decompile
@@ -55,13 +55,31 @@ Then in box 2:
 cat adfs::0.$.PanosTests -output pipe:news
 ```
 
+## On a Raspberry Pi
+
+This is for a Pi 1, Zero, 2 or 3. It has the same boxes, windows and programs as on a PC, and the native compilers in a box make ARM or AArch64 code.
+
+```
+python build.py ../build/pantheon pi32 pi64
+try_pi.cmd
+```
+
+That needs Clang, lld and llvm-objcopy. `try_pi.cmd` starts a Pi 3 in QEMU, and `try_pi.cmd zero` a Pi Zero.
+
+**It has not been tried on a real Pi yet.** For that, get a card that starts Raspberry Pi OS, or put the Raspberry Pi's own `bootcode.bin`, `start.elf` and `fixup.dat` on a FAT32 card. Then copy what is in `../build/pantheon/card` to it, and Acorn's disc as `panos.dat`. That becomes `adfs:`, and the card itself is `host:`. The keyboard and the mouse must be plugged in at the start. If nothing is on the screen, the first serial port (pins 8 and 10, at 115,200 bits a second) may say why.
+
+- One kernel is AArch64 code, for a Pi 3, and the other is 32-bit code for all of them.
+- A Pi has no clock, so set the date with `set date`.
+- The mouse can be any USB one: `kernel/pi/layout.c` reads what it says about itself.
+- Slow devices behind a fast hub, as in a Pi 2 or 3, need a way of using USB that QEMU doesn't have. So that part of the port's `pi/usb_transfer.c` has never been run.
+
 ## How it works
 
 | Folder | Has |
 |---|---|
-| `kernel/` | The kernel. `kernel.h` says what is in each file |
-| `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 26 calls |
-| `box/` | What joins the port to the kernel, in place of its `x86/` |
+| `kernel/` | The kernel. `kernel.h` says what is in each file. `pc/` and `pi/` have what differs between the machines |
+| `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 28 calls |
+| `box/` | What joins the port to the kernel, in place of its `x86/` and `pi/` |
 | `windows/` | What a program needs to have windows. [docs/windows.md](docs/windows.md) explains it |
 | `panos/` | What a program that is compiled in Panos needs to have windows, and two examples |
 | `pcc/`, [docs/pcc.md](docs/pcc.md) | Compiling C99 for Pantheon on another computer |
@@ -81,7 +99,8 @@ cat adfs::0.$.PanosTests -output pipe:news
 
 - A modern C compiler that runs in a box. [docs/pcc.md](docs/pcc.md) has one that runs on another computer.
 - A filing system of its own, menus, or a way to start other programs.
-- The Raspberry Pi. The kernel is for x86, though little of `box/` is.
+- The Raspberry Pi 4 and 5. Their USB sockets and interrupts are different.
+- pcc, and so C99 programs, on a Raspberry Pi. Acorn's C and Pascal compilers make native code there.
 - The printer and `rs423:`. What is written to them is lost.
 - **Files that are open in another box.** A box can delete a file that another is reading. The disc stays whole, but the other program gets an error.
 - **Fair shares of the disc.** A program that took the lock and kept it would stop the others from using files. Panos never does that.
@@ -89,7 +108,7 @@ cat adfs::0.$.PanosTests -output pipe:news
 
 ## Tests
 
-`sh tests/run.sh ../build/pantheon` runs them all at once, in about a minute. They type at the boxes in QEMU and read the screens. One of them, the rogue, makes calls with nonsense in them and tries what only a kernel may do, while the others must go on. `pcc_programs.sh` and `pcc.py` test pcc, and take another minute. `sh lint.sh` checks the code against the port's [STYLE.md](../decompile/STYLE.md).
+`sh tests/run.sh ../build/pantheon` runs them all at once, in about a minute. `run.sh ../build/pantheon pi64 pi32` runs the same ones as a Pi 3 and a Pi Zero. They type at the boxes in QEMU and read the screens. One of them, the rogue, makes calls with nonsense in them and tries what only a kernel may do, while the others must go on. `pcc_programs.sh` and `pcc.py` test pcc, and take another minute. `sh lint.sh` checks the code against the port's [STYLE.md](../decompile/STYLE.md).
 
 ## Licence
 

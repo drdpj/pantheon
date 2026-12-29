@@ -39,7 +39,7 @@ void events_add(const struct window *window, struct window_event event, bool mat
         return;
     }
     event.window = (window_t)window->number;
-    event.ticks = interrupts_ticks;
+    event.ticks = kernel_ticks;
     if (replaces_last(queue, &event)) {
         queue->count--;
     }

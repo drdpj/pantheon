@@ -1,7 +1,7 @@
 /* The first serial port. Each box's lines go to it, with the number of the box in front, and so do
    the kernel's own troubles. */
 #include "kernel.h"
-#include "../../decompile/x86/pc.h"
+#include "../../decompile/hardware/hardware.h"
 
 void log_text(const char *text)
 {
@@ -36,7 +36,5 @@ void log_panic(const char *text, uint32_t number)
     log_text("kernel: ");
     log_text(text);
     log_number(number);
-    for (;;) {
-        __asm__ volatile("cli; hlt");
-    }
+    machine_halt();
 }

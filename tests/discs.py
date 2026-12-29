@@ -56,7 +56,10 @@ with Screen(kernel, [drive]) as t:
 
 # Every sector must be free, or in just one file.
 disc = pathlib.Path(folder) / 'discs.dat'
-check_space(disc.read_bytes(), 'discs', lost_space=True)
+size = (
+    (HERE.parent.parent / 'decompile/discs/panos-1.40.dat').stat().st_size
+)  # a Pi's card is larger
+check_space(disc.read_bytes()[:size], 'discs', lost_space=True)
 if 'ACORNDW' in os.environ:
     subprocess.run([os.environ['ACORNDW'], 'check', disc], check=True)
 print('the disc is whole')

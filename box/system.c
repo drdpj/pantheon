@@ -1,7 +1,7 @@
 /* Starts Panos in a box. This takes the place of decompile/system/system.c, which starts it on a
    machine of its own. It leaves out the tests and the small prompt, and adds "pipe:". */
 #include "box.h"
-#include "pc.h"
+#include "machine.h"
 #include "../../decompile/io/io_keyboard.h"
 #include "../../decompile/io/io_processor.h"
 #include "../../decompile/io/io_screen.h"

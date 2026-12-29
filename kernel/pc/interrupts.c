@@ -1,7 +1,7 @@
 /* What happens when the processor is interrupted: by the timer, the keyboard, a box that calls the
    kernel, or something that a box did wrong. */
-#include "desktop.h"
-#include "../../decompile/x86/pc.h"
+#include "../desktop.h"
+#include "../../../decompile/x86/pc.h"
 
 enum {
     ENTRY_COUNT = 129, /* up to CALL */
@@ -44,34 +44,16 @@ enum {
     GATE_FOR_BOXES = 0xEE00, /* a box may use this one itself */
 };
 
-uint32_t interrupts_ticks;
 static struct gate table[ENTRY_COUNT];
 
 void interrupts_happened(struct registers *registers); /* NOLINT(misc-use-internal-linkage) */
 
 /* ---- What happened ---- */
 
-static void tick(void)
-{
-    enum {
-        TICKS_IN_PICTURE = 4,
-        TICKS_IN_REFRESH = 2,
-    };
-
-    interrupts_ticks++;
-    schedule_tick();
-    if (interrupts_ticks % TICKS_IN_PICTURE == 0) {
-        picture_look();
-    }
-    if (interrupts_ticks % TICKS_IN_REFRESH == 0) {
-        screen_refresh();
-    }
-}
-
 static void hardware_interrupt(uint32_t number)
 {
     if (number == TIMER_INTERRUPT) {
-        tick();
+        kernel_tick();
     } else if (number == KEYBOARD_INTERRUPT || number == MOUSE_INTERRUPT) {
         keyboard_interrupt_happened();
     }

@@ -1,7 +1,7 @@
 /* The video chip that QEMU, Bochs and VirtualBox have, with dots of any colour. The
    port's x86/picture.c uses the same chip with 640 by 512. */
-#include "kernel.h"
-#include "../../decompile/x86/pc.h"
+#include "../kernel.h"
+#include "../../../decompile/x86/pc.h"
 
 /* The chip's registers. The first port takes a register's number, and the next one its value. */
 enum {
@@ -85,7 +85,7 @@ uint32_t *video_start(void)
     if (memory == 0) {
         return 0;
     }
-    memory_map_screen(memory);
+    start_map_screen(memory);
     write_register(ENABLE, 0);
     write_register(WIDTH, SCREEN_WIDTH);
     write_register(HEIGHT, SCREEN_HEIGHT);
