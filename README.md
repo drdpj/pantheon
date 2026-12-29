@@ -2,24 +2,23 @@
 
 A small operating system for a PC or a Raspberry Pi, which runs several copies of Panos at once, and other programs beside them. Each has a **box**: memory of its own, a picture, and a share of the processor. A box that goes wrong doesn't disturb the others.
 
-It is an experiment, made in an evening. **It has only been run in QEMU.** The name is a place for all the gods, and can be changed.
+It is an experiment. **It has only been run in QEMU**, as a PC, a Raspberry Pi 3 and a Pi Zero. The name is a place for all the gods.
 
-- It has a kernel of its own, with pre-emptive multitasking and protected memory.
-- The Panos in each box is the C port in `../decompile`, with its interpreter for programs in 32016 code. Acorn's own programs run unchanged.
-- It has a mouse, and windows that programs can open and draw in. Those can be [compiled in Panos itself](docs/panos-programs.md).
-- `pipe:` joins a program in one box to a program in another.
+![The dock, Panos, the file browser, and the paint program twice: in a window, and as a tile](docs/desk.png)
+
+- **A kernel of its own**, with pre-emptive multitasking and protected memory.
+- **Panos in each box**: the C port in `../decompile`, with its interpreter for programs in 32016 code. Acorn's own programs run unchanged.
+- **A desktop**: a dock for starting programs, a browser for files, and windows that can be moved, stretched, or shrunk to a tile with a live picture of what is in them.
+- **Programs with windows** can be [compiled in Panos itself](docs/panos-programs.md).
+- **[A filing system of its own](docs/filing.md)**, which survives losing the power at any moment, and can repair itself.
+- **Pipes**: `pipe:` joins a program in one box to a program in another.
 - All the boxes use the same discs, safely.
-- It has [a filing system of its own](docs/filing.md), which survives losing the power at any moment, and can repair itself.
 
-- It has a dock for starting programs, and a browser for files.
-
-![The dock, the file browser, Panos, and two windows that are only tiles](docs/desk.png)
-
-[docs/shape.md](docs/shape.md) explains how it is organised.
+**[docs/shape.md](docs/shape.md) explains how it is all organised**, and who owns what.
 
 ## Trying it
 
-The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `f58a719`:
+The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `ba910ea`:
 
 ```
 git clone https://github.com/drdpj/panos decompile
