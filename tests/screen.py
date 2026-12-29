@@ -28,9 +28,9 @@ KERNEL_BASE, ADDRESS_BITS = 0xC0000000, 0xFFFFFFFF
 PAGE = 4096
 # These follow struct shared, in shared/calls.h.
 COLOURS = 16 + 64 + 8 + 64
-CELLS = COLOURS + 4 * 256 + 640 * 512
-CURSOR = CELLS + 32 * 80 * 2
-SHARED = CURSOR + 8 + 4 + 4 + 512
+CURSOR = COLOURS + 4 * 256
+CELLS = PAGE
+SHARED_PAGES = 3
 
 
 def symbol(kernel, name):
@@ -57,7 +57,7 @@ class Screen(typist.Typist):
     Types at the box in front. "box" is the one whose text the checks look at."""
 
     def __init__(self, kernel, drives=(), options=(), pointer='usb-tablet', words='all'):
-        self.shares = symbol(kernel, 'shares')
+        self.places = symbol(kernel, 'box_places')
         self.box = 1
         self.folder = tempfile.gettempdir()
         self.mouse = Mouse()
@@ -71,16 +71,23 @@ class Screen(typist.Typist):
         self.mouse.connect()
         return self
 
-    def share(self, box):
-        """Where a box's shared memory is."""
-        return self.shares + (box - 1) * ((SHARED + PAGE - 1) // PAGE * PAGE)
+    def share(self, box, offset=0):
+        """Where something in a box's shared memory is, or None if the box is free."""
+        place = self.places + ((box - 1) * SHARED_PAGES + offset // PAGE) * 4
+        page = self.words(place, 1)[0]
+        return page + offset % PAGE if page else None
 
     def words(self, place, count):
+        if place is None:
+            return [0] * count
         line = self.ask(f'xp /{count}wx {place}').splitlines()[1]
         return [int(x, 16) for x in line.split(':')[1].split()]
 
     def cells(self, rows=25):
-        place = self.share(self.box) + CELLS
+        """The text of a Panos screen. All of it is in one page."""
+        place = self.share(self.box, CELLS)
+        if place is None:
+            return [0] * (rows * 80)
         return [
             int(x, 16)
             for line in self.ask(f'xp /{rows * 80}hx {place}').splitlines()
@@ -90,7 +97,7 @@ class Screen(typist.Typist):
 
     def cursor(self):
         """The row and column."""
-        column, row = self.words(self.share(self.box) + CURSOR, 2)
+        column, row = self.words(self.share(self.box, CURSOR), 2)
         return row, column
 
     def choose(self, number):
@@ -118,8 +125,9 @@ class Screen(typist.Typist):
         self.wait(command, lambda: command not in self.rows()[-1] and self.is_ready(), seconds)
 
     def has_stopped(self, box):
-        """The kernel then gives the picture two colours of its own."""
-        return self.words(self.share(box) + COLOURS, 2) == [0x400000, 0xFFFFFF]
+        """Whether there is nothing in it, or its screen says why it stopped, in two colours of the kernel's."""
+        place = self.share(box, COLOURS)
+        return place is None or self.words(place, 2) == [0x400000, 0xFFFFFF]
 
     def picture(self, path):
         """Keep a picture of the whole screen."""

@@ -44,9 +44,9 @@ struct space {
     const struct image *image;
 };
 
-/* Returns false if there isn't enough memory. "size" is the image's, and "shared" what the box will
-   have at BOX_SHARED. */
-bool space_make(struct space *space, const struct image *image, struct shared *shared);
+/* Returns false if there isn't enough memory. "shared" has the pages that the box will have at
+   BOX_SHARED. They stay when the space ends. */
+bool space_make(struct space *space, const struct image *image, void *const *shared);
 void space_destroy(struct space *space);
 void space_use(const struct space *space);
 /* Sees that a box has all the pages of a piece of its memory. Returns false if it may not use them,
@@ -67,16 +67,22 @@ struct box {
     struct registers registers;
     struct float_state floats;
     struct space space;
-    struct shared *shared;
+    /* These are pages that it has from when it starts until it is free again. If it has stopped,
+       all the rest has gone, but it can start again. */
+    void *pages[SHARED_PAGES];
+    struct shared *shared; /* the first of them */
+    struct queue *queue;   /* events.c */
+    uint32_t *sums;        /* picture.c: only if it has a Panos screen */
     const struct image *image;
     char name[16];
+    char message[40]; /* why it stopped */
     enum box_program program;
     enum box_state state;
     uint32_t reason;    /* why it stopped */
     uint32_t used;      /* ticks in this second */
     uint32_t used_last; /* and in the last */
     uint32_t note;      /* that it is playing */
-    bool has_picture;   /* the kernel shows the picture in "shared" */
+    bool has_screen;    /* the kernel shows its Panos screen */
     bool has_tick;      /* interrupts that it hasn't had yet */
     bool has_key;
     bool is_wanted; /* the user has asked for it, so its first window may come to the front */
@@ -92,9 +98,11 @@ void box_start(struct box *box);
 /* Starts a program in a free box. Returns the box's number, from 1, or CALL_NO_ROOM. */
 int32_t box_start_new(enum box_program program, const char *command, uint32_t length,
                       bool is_wanted);
-/* Ends what is in the box. If that is a program without a picture that ended by itself, the box is
+/* Ends what is in the box. If that is a program that ended by itself, and not Panos, the box is
    free. If not, it says why it stopped, until the user closes it. */
 void box_stop(struct box *box, uint32_t reason);
+/* Gives a box a Panos screen, if it has none yet. Returns false if there is no memory. */
+bool box_show_screen(struct box *box);
 /* Stops it if need be, and takes it away. */
 void box_close(struct box *box);
 void box_tick(void);
@@ -103,6 +111,15 @@ void box_interrupt(struct box *box, uint32_t number, uint32_t error);
 /* Has a waiting box look again. */
 void box_wake_all(void);
 void box_list(struct box_report *reports);
+
+/* ---- box_pages.c ---- */
+
+/* The boxes that aren't free. Whatever is done often only looks at these. */
+extern struct box *boxes_used[MOST_BOXES];
+extern uint32_t boxes_used_count;
+/* Returns false if there is no memory. */
+bool box_take_pages(struct box *box);
+void box_forget_pages(struct box *box);
 
 /* ---- schedule.c ---- */
 

@@ -115,7 +115,7 @@ static void press(void)
         return;
     }
     if (window != window_dock()) {
-        window_bring_to_front(window);
+        window_choose_this(window);
     }
     switch (frame_part_at(window, at_x, at_y)) {
     case PART_PICTURE:

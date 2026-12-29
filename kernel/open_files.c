@@ -9,7 +9,7 @@
 
 enum {
     MOST_IN_A_BOX = 16, /* as many as Panos has */
-    MOST_OPEN = MOST_BOXES * MOST_IN_A_BOX,
+    MOST_OPEN = 256,
 };
 
 static struct open_file {
@@ -64,7 +64,7 @@ bool open_files_add(const struct box *box, uint32_t disc, const char *path, uint
         count += files[i].box == box;
         free = files[i].box ? free : &files[i];
     }
-    if (count == MOST_IN_A_BOX) {
+    if (count == MOST_IN_A_BOX || !free) {
         return false;
     }
     free->box = box;

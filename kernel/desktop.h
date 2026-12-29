@@ -1,8 +1,8 @@
 /* What the files that make the screen share: windows, their frames, the pointer, and events.
 
-   There are two kinds of window. A program opens its own, with windows/window.h. A box that runs
-   Panos doesn't know about windows, so the kernel has one for the picture that the box draws in
-   struct shared. A box that has stopped has one of those too, to say why. */
+   There are two kinds of window. A program opens its own, with windows/window.h. Panos doesn't know
+   about windows, so the kernel has one for the screen that a box with Panos draws, if there is
+   anything on it. A box that has stopped has one of those too, to say why. */
 #ifndef DESKTOP_H
 #define DESKTOP_H
 
@@ -32,7 +32,7 @@ struct window {
     bool is_small;      /* only a tile is shown: tile.c */
     bool is_full;       /* it was made as large as it can be, */
     struct area normal; /* and this is where it was. The size is that of the picture */
-    bool is_whole;      /* the picture in struct shared, and not one of the box's own windows */
+    bool is_whole;      /* the Panos screen, and not one of the box's own windows */
     struct box *box;
     uint32_t number; /* for the box */
     char title[WINDOW_TITLE_SIZE];
@@ -50,10 +50,15 @@ struct window {
 
 /* ---- window.c: the windows that there are ---- */
 
-void window_start_box(struct box *box);
-/* Closes all the box's own windows, and shows why it stopped. */
-void window_stop_box(struct box *box);
-/* Has the box begin a window in a place that is free. It isn't shown yet. */
+/* Shows its Panos screen, if it has one. Returns false if there is no memory for that. */
+bool window_start_box(struct box *box);
+/* Closes all the box's own windows, and shows why it stopped, unless it is free now. Returns false
+   if there is no memory for that. */
+bool window_stop_box(struct box *box);
+/* Gives back the memory of a box's windows, which are all closed. */
+void window_forget_box(const struct box *box);
+/* Has the box begin a window in a place that is free. It isn't shown yet. Returns null if there is
+   no memory. */
 struct window *window_make(struct box *box, uint32_t number);
 /* Chooses where it is on the screen. */
 void window_place(struct window *window);
@@ -65,11 +70,14 @@ struct window *window_at_depth(uint32_t depth);
 /* The one with the keyboard, or null if there are none. */
 struct window *window_in_front(void);
 void window_bring_to_front(struct window *window);
+/* The same, and the user has asked for it. So a program that is still starting stays behind it. */
+void window_choose_this(struct window *window);
 /* Brings a box to the front, if it has a window. */
 void window_choose_box(const struct box *box);
 /* Brings a window of a program to the front: the last of them if one is there already. Returns
-   whether there is any. */
-bool window_choose_program(uint32_t program);
+   whether there is any. The name is only for PROGRAM_RUN. */
+bool window_choose_program(uint32_t program, const char *name);
+bool is_same_text(const char *a, const char *b);
 /* Makes a window a tile, or brings it back. */
 void window_make_small(struct window *window);
 void window_bring_back(struct window *window);
@@ -146,14 +154,13 @@ uint32_t picture_dot(const struct window *window, uint32_t x, uint32_t y);
 /* The same, for the picture. */
 void picture_draw_row(const struct window *window, int32_t y, int32_t from, int32_t to,
                       uint32_t *row);
-/* Looks for what boxes have changed in the pictures that the kernel shows by itself. */
+/* Some dots of one of its lines, wherever the window is. */
+void picture_draw_dots(const struct window *window, uint32_t x, uint32_t y, uint32_t count,
+                       uint32_t *to);
+/* The box has a new Panos screen. Returns false if there is no memory. */
+bool picture_begin(struct box *box);
+/* Looks for what has changed on the Panos screens. */
 void picture_look(void);
-/* A line of one of those, and its colours. */
-const uint8_t *picture_line(const struct box *box, uint32_t y);
-const uint32_t *picture_colours(const struct box *box);
-/* Clears one, and gives it the two colours that the next one uses. */
-void picture_clear(struct box *box);
-void picture_write_text(struct box *box, uint32_t row, const char *text);
 
 /* ---- shapes.c: characters ---- */
 

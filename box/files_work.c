@@ -39,18 +39,18 @@ static void add(char *command, const char *text)
     String_ConcatCC(command, COMMAND_SIZE, text, count_of(text), command, COMMAND_SIZE);
 }
 
-/* Starts Panos in a new box, in this directory, with one command. */
-static void start_panos(const char *before, const char *file)
+/* Starts a program in a new box, in this directory. */
+static void start_program(const char *before, const char *file)
 {
-    char command[COMMAND_SIZE] = ".swd ";
+    char command[COMMAND_SIZE] = "";
 
     add(command, files.path);
     add(command, "\n");
     add(command, before);
     add(command, file);
     add(command, "\n");
-    if (ask(CALL_BOX_START, PROGRAM_PANOS, address_of(command), String_LengthS(command), 0) < 0) {
-        files_say("Every box is in use. Close one first");
+    if (ask(CALL_BOX_START, PROGRAM_RUN, address_of(command), String_LengthS(command), 0) < 0) {
+        files_say("There is no memory for another. Close something first");
     }
 }
 
@@ -79,10 +79,10 @@ void files_open(void)
         if (String_FindS(path, '-', &dash)) {
             path[dash] = 0;
         }
-        start_panos("", path);
+        start_program("", path);
         break;
     case FILES_TEXT:
-        start_panos("edit ", path);
+        start_program("!edit ", path);
         break;
     default:
         files_say("There is no program for this kind of file");

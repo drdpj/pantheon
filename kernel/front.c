@@ -1,8 +1,8 @@
 /* The keyboard. What is typed goes to the window in front. The kernel keeps a few keys for itself:
 
      F11             bring the window at the back to the front
-     Alt with 1 to 7 bring that box to the front
-     F12             give the front box's picture the whole screen, or stop that
+     Alt with 1 to 9 bring that box to the front
+     F12             give the front box's Panos screen all of the real one, or stop that
      Alt with K      stop the front box
      Return          start the front box again, if it has stopped
 
@@ -15,6 +15,7 @@ enum {
     RELEASED = 0x80,
     EXTENDED = 0xE0, /* the next code is another key */
     KEY_1 = 0x02,
+    KEY_9 = 0x0A,
     KEY_ENTER = 0x1C,
     KEY_CONTROL = 0x1D,
     KEY_K = 0x25,
@@ -65,7 +66,7 @@ static void send(struct box *box, bool is_extended, uint8_t code)
  */
 void front_release_keys(struct box *box)
 {
-    if (!box->has_picture || box->state == BOX_STOPPED || box->state == BOX_FREE) {
+    if (!box->has_screen || box->state == BOX_STOPPED || box->state == BOX_FREE) {
         return;
     }
     send(box, false, KEY_LEFT_SHIFT | RELEASED);
@@ -99,7 +100,7 @@ static bool obey_key(uint8_t key, bool alt_is_down)
         window_choose_next();
     } else if (key == KEY_F12) {
         screen_change_view();
-    } else if (alt_is_down && key >= KEY_1 && key < KEY_1 + DESK_BOX) {
+    } else if (alt_is_down && key >= KEY_1 && key <= KEY_9) {
         window_choose_box(&boxes[key - KEY_1]);
     } else if (alt_is_down && key == KEY_K && box) {
         if (box->state != BOX_STOPPED) {

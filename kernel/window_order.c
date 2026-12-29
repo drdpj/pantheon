@@ -112,11 +112,19 @@ void window_bring_to_front(struct window *window)
     move_keyboard(old, window);
 }
 
+void window_choose_this(struct window *window)
+{
+    for (uint32_t i = 0; i < MOST_BOXES; i++) {
+        boxes[i].is_wanted = false;
+    }
+    window_bring_to_front(window);
+}
+
 void window_choose_box(const struct box *box)
 {
     for (uint32_t i = 0; i < count; i++) {
         if (order[i]->box == box) {
-            window_bring_to_front(order[i]);
+            window_choose_this(order[i]);
             return;
         }
     }
@@ -128,7 +136,14 @@ void window_choose_box(const struct box *box)
     }
 }
 
-bool window_choose_program(uint32_t program)
+/* One that has stopped isn't running it any more. */
+static bool has_program(const struct window *window, uint32_t program, const char *name)
+{
+    return window->box->state != BOX_STOPPED && window->box->program == program &&
+           (program != PROGRAM_RUN || is_same_text(window->box->name, name));
+}
+
+bool window_choose_program(uint32_t program, const char *name)
 {
     struct window *found = 0;
 
@@ -137,13 +152,13 @@ bool window_choose_program(uint32_t program)
 
         /* From the back. If one is in front, the first that is found is another, so clicking again
            and again shows each in turn. */
-        if (window->box->program == program &&
-            (!found || window_in_front()->box->program != program)) {
+        if (has_program(window, program, name) &&
+            (!found || !has_program(window_in_front(), program, name))) {
             found = window;
         }
     }
     for (uint32_t i = 0; i < tile_count && !found; i++) {
-        if (tiles[i]->box->program == program) {
+        if (has_program(tiles[i], program, name)) {
             window_bring_back(tiles[i]);
             return true;
         }
@@ -157,7 +172,7 @@ bool window_choose_program(uint32_t program)
 void window_choose_next(void)
 {
     if (count != 0) {
-        window_bring_to_front(order[count - 1]);
+        window_choose_this(order[count - 1]);
     }
 }
 

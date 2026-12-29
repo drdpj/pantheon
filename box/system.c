@@ -38,10 +38,11 @@ static void put(const char *s)
 
 static void put_greeting(void)
 {
-    const char number[] = {(char)('0' + shared_page()->number), 0};
+    const uint32_t number = shared_page()->number;
+    const char digits[] = {(char)('0' + (number / 10 % 10)), (char)('0' + (number % 10)), 0};
 
     put("Panos 1.40 in C, on Pantheon: box ");
-    put(number);
+    put(number >= 10 ? digits : digits + 1);
     put("\n");
     put("Type help for Acorn's programs, and pc:help for Pantheon's and the keys\n\n");
 }
@@ -132,13 +133,19 @@ static void find_pcc(void)
 
 /* Has cc, pascal and link make programs for the processor that this runs on, as "pc:native" does.
    "pc:native off" is for 32016 programs. Acorn's "!Panos" chooses its own back end, so this comes
-   after that: when Panos first waits for a key. */
-static void choose_native(void)
+   after that. */
+void choose_native(void)
 {
-    io_waiting = type_command;
     set_string("LL$be", "pc:backend-rif");
     set_string("Alias$link", "pc:nlink");
     find_pcc();
+}
+
+/* Panos waits for a key for the first time, so "!Panos" has been obeyed. */
+static void begin_typing(void)
+{
+    io_waiting = type_command;
+    choose_native();
     programs_serve_events();
 }
 
@@ -150,8 +157,13 @@ _Noreturn static void run_prompt(void)
     static const char path[] = "@,pc:";
 
     set_string(name, path);
-    io_waiting = choose_native;
     (void)Program_SetKnownCommandsPath(path, sizeof path - 1);
+    if (shared_page()->program == PROGRAM_RUN) {
+        run_program();
+        (void)Command_InterpretCommands();
+    } else {
+        io_waiting = begin_typing;
+    }
     for (;;) {
         Command_Initialise();
         (void)Command_Main();
@@ -185,7 +197,9 @@ void box_main(void)
     if (shared_page()->program == PROGRAM_FILES) {
         files_run();
     }
-    Device_ResetConsole();
-    put_greeting();
+    if (shared_page()->program == PROGRAM_PANOS) {
+        Device_ResetConsole();
+        put_greeting();
+    }
     run_prompt();
 }

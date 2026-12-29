@@ -1,6 +1,6 @@
 /* The file browser: a window with what is in one directory. A double click, or Return, opens
-   something: a directory is shown here, a program runs in a new box with Panos, and a text goes to
-   Acorn's Edit in one. */
+   something: a directory is shown here, a program runs in a new box, and a text goes to Acorn's
+   Edit in one. */
 #include "files.h"
 #include "../../decompile/disc/filing.h"
 #include "../../decompile/panos/panos.h"

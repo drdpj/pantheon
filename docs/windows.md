@@ -5,7 +5,7 @@
 ## Two kinds of window
 
 - **A program's own.** It opens as many as it likes, up to 16, of any size from 64 by 64 to 1600 by 1024. The monitor and the paint program do this.
-- **The picture of a box with Panos.** Panos draws as a BBC Micro does and knows nothing about windows. So the kernel has a window for that picture, looks for what has changed in it, and sends the keyboard's bytes as a PC would.
+- **The Panos screen.** Panos draws as a BBC Micro does and knows nothing about windows. So the kernel has a window for its screen, looks for what has changed in it, and sends the keyboard's bytes as a PC would. A program that was started from Files or the dock has none until it needs one: [shape.md](shape.md) says when.
 
 A box that has stopped has a window of the second kind too, which says why.
 
@@ -21,7 +21,7 @@ A box that has stopped has a window of the second kind too, which says why.
 
 **The kernel looks after the buttons on a frame.** A window that the user makes small becomes a tile at the bottom of the screen, with a small picture of what it would show now. The program isn't told, and can go on drawing. One that is made as large as it can be gets `WINDOW_SIZED`, as if its corner had been pulled. Only the x is for the program: `WINDOW_CLOSING`. For Panos, which knows nothing of windows, the x ends the box.
 
-**A program can't take the keyboard.** `window_choose` only works for a box that has the keyboard already, and a new window opens behind the front one unless it is from the same box, or the user has just started that box. Otherwise a program could take what is being typed to another.
+**A program can't take the keyboard.** `window_choose` only works for a box that has the keyboard already, and a new window opens behind the front one unless it is from the same box, or the user has just started that box and hasn't chosen another window since. Otherwise a program could take what is being typed to another.
 
 **Keys are named by the program's side.** The kernel says which key it was. `windows/keys.c` works out the character, for a UK keyboard. Another layout needs no change to the kernel.
 
@@ -55,7 +55,7 @@ void hello(void)
 }
 ```
 
-`paint/` is a whole program, with its `start.S`. For a new one, copy that folder, add it to `build.py` and `kernel/images.S`, give it a line in `programs` in `kernel/box.c` and in `enum box_program`, and a tile in `desk/desk.c`.
+This is for what is part of Pantheon, such as `box/paint.c`. **A new program is better as an ordinary one for Panos**, which has the same windows with [other names](panos-programs.md), needs no change here, and can be compiled in a box.
 
 ## In the kernel
 

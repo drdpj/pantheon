@@ -23,7 +23,12 @@ void log_number(uint32_t number)
 
 void log_line(const struct box *box, const char *text, uint32_t length)
 {
-    hardware_log((uint8_t)('1' + (box - boxes)));
+    const uint32_t number = (uint32_t)(box - boxes) + 1;
+
+    if (number >= 10) {
+        hardware_log((uint8_t)('0' + (number / 10 % 10)));
+    }
+    hardware_log((uint8_t)('0' + (number % 10)));
     log_text("| ");
     for (uint32_t i = 0; i < length; i++) {
         hardware_log((uint8_t)text[i]);

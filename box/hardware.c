@@ -1,5 +1,6 @@
 /* The hardware layer for a box: decompile/hardware/hardware.h, by way of the kernel. The discs are
    in discs.c, and the keyboard and exceptions are the port's own. */
+#include "box.h"
 #include "machine.h"
 #include "../../decompile/native/run.h"
 #include "../shared/ask.h"
@@ -10,9 +11,10 @@ const char hardware_name[] = "Pantheon";
 
 /* ---- The picture ---- */
 
+/* Where Panos draws its screen, or null while nobody wants to see one. */
 uint8_t *hardware_picture(void)
 {
-    return shared_page()->picture;
+    return screen_is_shown() ? (uint8_t *)(uintptr_t)BOX_PICTURE : 0;
 }
 
 void hardware_set_colour(uint8_t number, uint8_t red, uint8_t green, uint8_t blue)
@@ -27,6 +29,7 @@ void hardware_set_cell(uint32_t x, uint32_t y, struct cell cell)
 {
     const uint32_t colours = (uint32_t)(cell.behind % 8) << 4 | (cell.colour % 8);
 
+    screen_is_wanted();
     shared_page()->cells[(y * HARDWARE_COLUMNS) + x] = (uint16_t)(colours << 8 | cell.c);
 }
 

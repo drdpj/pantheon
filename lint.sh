@@ -7,7 +7,7 @@ set -e
 cd "$(dirname "$0")"
 
 longest_file=320
-sources=$(ls kernel/*.c kernel/pc/*.c box/*.c filing/*.c monitor/*.c paint/*.c desk/*.c windows/*.c tests/rogue/*.c)
+sources=$(ls kernel/*.c kernel/pc/*.c box/*.c filing/*.c monitor/*.c desk/*.c windows/*.c tests/rogue/*.c)
 for_pi=$(ls kernel/pi/*.c)
 toolchain=$(ls toolchain/*.c pcc/box/*.c)
 filing_tests=$(ls tests/filing/*.c)

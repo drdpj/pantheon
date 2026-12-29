@@ -53,6 +53,11 @@ static int32_t open_window(struct box *box, uint32_t address)
         return WINDOW_NO_ROOM;
     }
     struct window *window = window_make(box, number);
+    if (!window) {
+        space_remove(&box->space, BOX_WINDOWS + (number * WINDOW_ROOM),
+                     picture_size(is.width, is.height, dot_bytes));
+        return WINDOW_NO_ROOM;
+    }
     window->flags = is.flags;
     window->width = is.width;
     window->height = is.height;

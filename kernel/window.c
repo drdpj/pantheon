@@ -2,12 +2,16 @@
 #include "desktop.h"
 
 enum {
-    WHOLE = WINDOW_MOST, /* the place for the picture in struct shared, after the box's own */
+    WHOLE = WINDOW_MOST, /* the place for the Panos screen, after the box's own */
     PLACES = WINDOW_MOST + 1,
-    STEP = 28, /* from one new window of a box to the next */
+    MANY_STEP = 12, /* from the place for one box to that for another */
+    STEP = 28,      /* from one new window of a box to the next */
 };
 
-static struct window windows[MOST_BOXES][PLACES];
+/* Each is a page, or null if there never was one. It stays until the box is free, so a Panos screen
+   that starts again is where the user had moved it. */
+static struct window *windows[MOST_BOXES][PLACES];
+_Static_assert(sizeof(struct window) <= PAGE_SIZE, "a window is in one page");
 
 void copy_text(char *to, const char *from, uint32_t size)
 {
@@ -24,20 +28,44 @@ void copy_text(char *to, const char *from, uint32_t size)
 
 struct window *window_make(struct box *box, uint32_t number)
 {
-    struct window *window = &windows[box - boxes][number];
+    struct window **place = &windows[box - boxes][number];
 
-    clear_bytes(window, sizeof *window);
-    window->is_open = true;
-    window->box = box;
-    window->number = number;
-    return window;
+    *place = *place ? *place : memory_take();
+    if (*place) {
+        clear_bytes(*place, sizeof **place);
+        (*place)->is_open = true;
+        (*place)->box = box;
+        (*place)->number = number;
+    }
+    return *place;
 }
 
 struct window *window_find(struct box *box, uint32_t number)
 {
-    struct window *window = &windows[box - boxes][number < WINDOW_MOST ? number : 0];
+    struct window *window = number < WINDOW_MOST ? windows[box - boxes][number] : 0;
 
-    return number < WINDOW_MOST && window->is_open ? window : 0;
+    return window && window->is_open ? window : 0;
+}
+
+void window_forget_box(const struct box *box)
+{
+    for (uint32_t i = 0; i < PLACES; i++) {
+        struct window **place = &windows[box - boxes][i];
+
+        if (*place) {
+            memory_give_back(*place);
+            *place = 0;
+        }
+    }
+}
+
+bool is_same_text(const char *a, const char *b)
+{
+    while (*a && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a == *b;
 }
 
 struct area window_outside(const struct window *window)
@@ -67,7 +95,7 @@ void window_redraw(const struct window *window)
 
 uint32_t window_picture_address(const struct window *window)
 {
-    return BOX_WINDOWS + (window->number * WINDOW_ROOM);
+    return window->is_whole ? BOX_PICTURE : BOX_WINDOWS + (window->number * WINDOW_ROOM);
 }
 
 /* The rows begin at multiples of 16 bytes. */
@@ -126,73 +154,89 @@ void window_place(struct window *window)
         return;
     }
     const struct window_area *place = &places[box % count_of_places];
-    const int32_t step = (int32_t)window->number * STEP;
+    const int32_t step =
+        ((int32_t)window->number * STEP) + ((int32_t)(box / count_of_places) * MANY_STEP);
 
     window_move(window, place->left + step, place->top + step);
 }
 
-/* ---- The pictures that the kernel looks after ---- */
+/* ---- The Panos screen ---- */
 
-/* Shows the picture in struct shared. */
-static void show_whole(struct box *box)
+static void place_whole(struct window *window)
 {
-    static const struct window_area places[MOST_BOXES] = {
+    static const struct window_area places[] = {
         {.left = 10, .top = 30},   {.left = 670, .top = 30},  {.left = 230, .top = 490},
         {.left = 860, .top = 460}, {.left = 120, .top = 120}, {.left = 420, .top = 200},
         {.left = 540, .top = 330}, {.left = 780, .top = 100},
     };
-    const uint32_t number = (uint32_t)(box - boxes);
-    struct window *window = &windows[number][WHOLE];
+    const uint32_t count = sizeof places / sizeof *places;
+    const uint32_t box = (uint32_t)(window->box - boxes);
+    const int32_t step = (int32_t)(box / count) * MANY_STEP;
 
-    window->is_open = true;
-    window->is_whole = true;
-    window->flags = WINDOW_CAN_CLOSE;
-    window->box = box;
-    window->number = WHOLE;
-    window->width = PICTURE_WIDTH;
-    window->height = PICTURE_HEIGHT_SHOWN;
-    window->picture_width = window->width;
-    window->picture_height = window->height;
-    window->dot_bytes = 1;
-    if (window->top == 0) { /* it stays where the user has moved it */
-        window->left = places[number].left;
-        window->top = places[number].top;
+    window_move(window, places[box % count].left + step, places[box % count].top + step);
+}
+
+static bool show_whole(struct box *box)
+{
+    struct window *window = windows[box - boxes][WHOLE];
+
+    if (!window) {
+        window = window_make(box, WHOLE);
+        if (!window) {
+            return false;
+        }
+        window->is_whole = true;
+        window->flags = WINDOW_CAN_CLOSE;
+        window->width = PICTURE_WIDTH;
+        window->height = PICTURE_HEIGHT_SHOWN;
+        window->picture_width = window->width;
+        window->picture_height = window->height;
+        window->dot_bytes = 1;
+        place_whole(window);
     }
+    window->is_open = true;
     copy_text(window->title, box->name, sizeof window->title);
     window_show(window);
+    /* If it was there already, something else is on it now. */
+    window_redraw(window);
+    tile_changed(window);
+    return true;
+}
+
+static void hide(struct window *window)
+{
+    if (window && window->is_open) {
+        window_hide(window);
+    }
 }
 
 /* A program's own windows come when it opens them. */
-void window_start_box(struct box *box)
+bool window_start_box(struct box *box)
 {
-    struct window *whole = &windows[box - boxes][WHOLE];
-
-    if (box->has_picture) {
-        show_whole(box);
-    } else if (whole->is_open) {
-        window_hide(whole);
+    if (box->has_screen) {
+        return picture_begin(box) && show_whole(box);
     }
+    hide(windows[box - boxes][WHOLE]);
+    return true;
 }
 
-/* If the box isn't free, its picture is shown, as that says why it stopped. */
-void window_stop_box(struct box *box)
+bool window_stop_box(struct box *box)
 {
-    struct window *whole = &windows[box - boxes][WHOLE];
     const struct window *front = window_in_front();
     const bool was_in_front = front && front->box == box;
+    bool result = true;
 
-    if (box->state != BOX_FREE && box->program != PROGRAM_DESK) {
-        show_whole(box);
-        if (was_in_front && whole->is_shown) {
-            window_bring_to_front(whole);
+    if (box->state == BOX_FREE) {
+        hide(windows[box - boxes][WHOLE]);
+    } else if (box->program != PROGRAM_DESK) {
+        result = show_whole(box);
+        if (result && was_in_front && windows[box - boxes][WHOLE]->is_shown) {
+            window_bring_to_front(windows[box - boxes][WHOLE]);
         }
-    } else if (whole->is_open) {
-        window_hide(whole);
     }
     for (uint32_t i = 0; i < WINDOW_MOST; i++) {
-        if (windows[box - boxes][i].is_open) {
-            window_hide(&windows[box - boxes][i]);
-        }
+        hide(windows[box - boxes][i]);
     }
     events_forget(box);
+    return result;
 }

@@ -50,7 +50,7 @@ static int32_t date_call(struct box *box, const struct call_arguments *is)
 
 static int32_t list_call(struct box *box, const struct call_arguments *is)
 {
-    struct box_report reports[MOST_BOXES];
+    static struct box_report reports[MOST_BOXES];
 
     if (!can_write(box, is->a, sizeof reports)) {
         return CALL_REFUSED;
@@ -69,11 +69,11 @@ static int32_t code_call(struct box *box, const struct call_arguments *is)
     return 0;
 }
 
-/* Any program could start others for ever, so only those that the user tells to may. */
+/* The monitor has no use for this. The rogue is in its place in a test, and would fill every box.
+ */
 static int32_t start_call(struct box *box, const struct call_arguments *is)
 {
-    const bool may_start = box->program == PROGRAM_PANOS || box->program == PROGRAM_FILES ||
-                           box->program == PROGRAM_DESK;
+    const bool may_start = box->program != PROGRAM_MONITOR;
 
     if (!may_start || is->a >= PROGRAM_COUNT || is->a == PROGRAM_DESK || is->c >= COMMAND_SIZE ||
         !can_read(box, is->b, is->c)) {
@@ -87,9 +87,15 @@ static int32_t start_call(struct box *box, const struct call_arguments *is)
     return number;
 }
 
-static int32_t show_call(const struct box *box, const struct call_arguments *is)
+static int32_t show_call(struct box *box, const struct call_arguments *is)
 {
-    return box->program == PROGRAM_DESK ? window_choose_program(is->a) : CALL_REFUSED;
+    char name[sizeof box->name] = {0};
+
+    if (box->program != PROGRAM_DESK || is->c >= sizeof name || !can_read(box, is->b, is->c)) {
+        return CALL_REFUSED;
+    }
+    copy_bytes(name, pointer(is->b), is->c);
+    return window_choose_program(is->a, name);
 }
 
 /* The box can be null, for silence. */
@@ -195,6 +201,8 @@ static int32_t box_call(struct box *box, const struct call_arguments *is)
         return list_call(box, is);
     case CALL_BOX_START:
         return start_call(box, is);
+    case CALL_SCREEN_SHOW:
+        return box_show_screen(box) ? 0 : CALL_NO_ROOM;
     case CALL_DESK_SHOW:
         return show_call(box, is);
     case CALL_CODE:

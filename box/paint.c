@@ -1,12 +1,11 @@
-/* A small program for drawing with the mouse, as an example of one that uses everything in
-   window.h: the pointer, keys, a window that can have another size, and one that can be closed.
+/* "pc:paint": a small program for drawing with the mouse, as an example of one that uses everything
+   in window.h: the pointer, keys, a window that can have another size, and one that can be closed.
 
    The left button draws with the colour that was chosen at the top, and the right one with the
    paper's. The keys 1 to 9 choose how thick the line is, and C clears the picture. */
-#include "../shared/ask.h"
+#include "box.h"
+#include "../../decompile/system/prompt.h"
 #include "../windows/draw.h"
-
-_Noreturn void paint_main(void); /* NOLINT(misc-use-internal-linkage) */
 
 enum {
     WIDTH = 480,
@@ -153,8 +152,7 @@ static void change_size(uint32_t width, uint32_t height)
     (void)window_changed(window, 0);
 }
 
-/* start.S calls this. */
-void paint_main(void)
+void command_paint(const char *argument)
 {
     static const struct window_description description = {
         .title = "Paint",
@@ -165,14 +163,24 @@ void paint_main(void)
     };
     struct window_event event = {.kind = WINDOW_NOTHING};
 
+    (void)argument;
     window = window_open(&description);
+    if (window < 0) {
+        prompt_put("There is no room for a window\n");
+        return;
+    }
+    chosen = 0;
+    thickness = USUAL_THICKNESS;
+    buttons = 0;
     (void)window_picture(window, &picture);
     clear();
     while (event.kind != WINDOW_CLOSING) {
-        if (window_wait_event(&event, UINT32_MAX) != 1) {
-            continue;
-        }
-        if (event.kind == WINDOW_POINTER) {
+        if (window_next_event(&event) != 1) {
+            event.kind = WINDOW_NOTHING;
+            if (box_wait() < 0) {
+                break;
+            }
+        } else if (event.kind == WINDOW_POINTER) {
             point(event.is.pointer.x, event.is.pointer.y, event.is.pointer.buttons);
         } else if (event.kind == WINDOW_KEY && event.is.key.is_down != 0) {
             press(event.is.key.character);
@@ -180,7 +188,5 @@ void paint_main(void)
             change_size(event.is.size.width, event.is.size.height);
         }
     }
-    for (;;) {
-        (void)ask(CALL_STOP, 0, 0, 0, 0);
-    }
+    (void)window_close(window);
 }

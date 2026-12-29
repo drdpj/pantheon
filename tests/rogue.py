@@ -20,7 +20,7 @@ with Screen(kernel, [new_disc(folder, f'rogue{memory}')], [] if PI else ['-m', m
 
     def counts():
         """How many things it has tried, and how many were exceptions."""
-        return t.words(t.share(4) + CURSOR, 2)
+        return t.words(t.share(4, CURSOR), 2)
 
     first, end = counts(), time.time() + SECONDS
     t.obey('.swd adfs::0.$.PanosTests')

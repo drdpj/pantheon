@@ -25,7 +25,8 @@ enum {
 };
 
 struct tile {
-    const char *name; /* or null for the one at the top, which does nothing */
+    const char *name; /* or null for the one at the top, which does nothing. For PROGRAM_RUN
+                         the kernel gives the box this name too */
     icon_t draw;
     enum box_program program;
     const char *command;
@@ -35,8 +36,8 @@ static const struct tile tiles[] = {
     {0, icon_temple, PROGRAM_COUNT, ""},
     {"Panos", icon_prompt, PROGRAM_PANOS, ""},
     {"Files", icon_folder, PROGRAM_FILES, ""},
-    {"Edit", icon_page, PROGRAM_COUNT, "edit\n"}, /* it runs in Panos, and is always a new one */
-    {"Paint", icon_brush, PROGRAM_PAINT, ""},
+    {"Edit", icon_page, PROGRAM_RUN, "\n!edit\n"},
+    {"Paint", icon_brush, PROGRAM_RUN, "\npc:paint\n"},
     {"Monitor", icon_graph, PROGRAM_MONITOR, ""},
 };
 
@@ -151,9 +152,8 @@ static void draw_clock(void)
 
 static void start(const struct tile *tile)
 {
-    const enum box_program program = tile->program == PROGRAM_COUNT ? PROGRAM_PANOS : tile->program;
-
-    (void)ask(CALL_BOX_START, program, address_of(tile->command), length_of(tile->command), 0);
+    (void)ask(CALL_BOX_START, tile->program, address_of(tile->command), length_of(tile->command),
+              0);
 }
 
 static void click(uint32_t number, bool wants_new)
@@ -163,8 +163,8 @@ static void click(uint32_t number, bool wants_new)
     if (!tile->name) {
         return;
     }
-    if (wants_new || tile->program == PROGRAM_COUNT ||
-        ask(CALL_DESK_SHOW, tile->program, 0, 0, 0) != 1) {
+    if (wants_new ||
+        ask(CALL_DESK_SHOW, tile->program, address_of(tile->name), length_of(tile->name), 0) != 1) {
         start(tile);
     }
 }
@@ -190,6 +190,24 @@ static void point(int32_t x, int32_t y, uint32_t buttons)
     before = buttons;
 }
 
+/* Is this what a box is running? Those that Panos runs only differ in their names. */
+static bool is_for(const struct tile *tile, const struct box_report *report)
+{
+    if (report->state == BOX_FREE || report->state == BOX_STOPPED ||
+        report->program != (uint32_t)tile->program) {
+        return false;
+    }
+    for (uint32_t i = 0; tile->program == PROGRAM_RUN; i++) {
+        if (tile->name[i] != report->name[i]) {
+            return false;
+        }
+        if (tile->name[i] == 0) {
+            break;
+        }
+    }
+    return true;
+}
+
 /* Lights the lamps of the programs that are running. */
 static void look(void)
 {
@@ -200,8 +218,7 @@ static void look(void)
         bool is_now = false;
 
         for (uint32_t box = 0; box < MOST_BOXES; box++) {
-            is_now |= reports[box].state != BOX_FREE && reports[box].state != BOX_STOPPED &&
-                      reports[box].program == (uint32_t)tiles[i].program;
+            is_now |= is_for(&tiles[i], &reports[box]);
         }
         if (is_now != is_running[i]) {
             is_running[i] = is_now;

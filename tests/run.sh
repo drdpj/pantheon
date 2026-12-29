@@ -25,7 +25,7 @@ for machine in ${*:-pc}; do
     pi32) folder=$output/pi32; export PI=raspi0 ;;
     esac
     tests=
-    for test in desk filing boxes pipes discs early windows plain_mouse programs; do
+    for test in desk filing boxes pipes discs early windows plain_mouse programs start; do
         run $test "$folder" usual &
         tests="$tests $!"
     done

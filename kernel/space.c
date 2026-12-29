@@ -1,5 +1,5 @@
-/* The memory of a box. It begins with nothing but the page that it shares with the kernel. The rest
-   comes when the box first touches it, so a box that could use 48 MB may only have two. */
+/* The memory of a box. It begins with nothing but the pages that it shares with the kernel. The
+   rest comes when the box first touches it, so a box that could use 48 MB may only have two. */
 #include "kernel.h"
 #include "../windows/window.h"
 
@@ -62,6 +62,10 @@ static bool is_for_box(uint32_t address, uint32_t length)
 
     if (address >= BOX_WINDOWS) {
         return address < windows_end && length <= windows_end - address;
+    }
+    if (address >= BOX_PICTURE) {
+        return address - BOX_PICTURE < PICTURE_WIDTH * PICTURE_HEIGHT_SHOWN &&
+               length <= (PICTURE_WIDTH * PICTURE_HEIGHT_SHOWN) - (address - BOX_PICTURE);
     }
     if (address >= BOX_SHARED) {
         return address - BOX_SHARED <= sizeof(struct shared) &&
@@ -135,7 +139,7 @@ const uint8_t *space_find(const struct space *space, uint32_t address)
 
 /* ---- Making and ending ---- */
 
-bool space_make(struct space *space, const struct image *image, struct shared *shared)
+bool space_make(struct space *space, const struct image *image, void *const *shared)
 {
     const struct space empty = {.directory = memory_take(), .image = image};
 
@@ -144,14 +148,14 @@ bool space_make(struct space *space, const struct image *image, struct shared *s
         return false;
     }
     machine_begin_directory(space->directory);
-    for (uint32_t at = 0; at < sizeof *shared; at += PAGE_SIZE) {
-        entry_t *entry = find_entry(space, BOX_SHARED + at);
+    for (uint32_t i = 0; i < SHARED_PAGES; i++) {
+        entry_t *entry = find_entry(space, BOX_SHARED + (i * PAGE_SIZE));
 
         if (!entry) {
             space_destroy(space);
             return false;
         }
-        entry_set_page(entry, memory_physical((const uint8_t *)shared + at), true);
+        entry_set_page(entry, memory_physical(shared[i]), true);
     }
     return true;
 }
@@ -178,7 +182,7 @@ void space_destroy(struct space *space)
         if (entry_is_there(entry)) {
             entry_t *table = page_of(entry);
 
-            /* The shared pages stay, as the kernel shows what is in them. */
+            /* The shared pages stay: box.c has those. */
             if (i != BOX_SHARED >> DIRECTORY_SHIFT) {
                 destroy_table(table);
             }

@@ -11,7 +11,7 @@ link hello
 hello
 ```
 
-`clock` is the other.
+`clock` is the other. **A double click on `hello-rif` in Files does the same**, and then there is only its window: no prompt, and no Panos screen. If the program prints something or reads a key, it gets a screen for that. [shape.md](shape.md) has the details.
 
 ## What there is
 

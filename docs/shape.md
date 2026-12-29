@@ -8,11 +8,12 @@ This page is about how the parts fit together, and above all **who owns what**. 
 
 ```mermaid
 flowchart TB
-    subgraph boxes["Boxes: up to 8, each with memory of its own"]
+    subgraph boxes["Boxes: as many as there is memory for"]
         panos1["Panos<br>Acorn's programs, native programs"]
         panos2["Panos"]
         files["Files"]
-        paint["Paint, Monitor"]
+        program["A program<br>Panos, and no screen"]
+        monitor["Monitor"]
         desk["Desk<br>the dock"]
     end
     subgraph kernel["Kernel: one for all"]
@@ -42,19 +43,35 @@ A box is a row in the kernel's table (`struct box`), and these:
 
 - **Memory.** 48 MB that it could use. A page only exists once it has been touched.
 - **An image**: the program, which the kernel has inside itself. The part that is only read is there once, however many boxes run it.
-- **A shared page** or two (`struct shared`), which both the box and the kernel can see. It has the clock, the queue of keys, and for Panos the picture that it draws.
+- **Three shared pages** (`struct shared`), which both the box and the kernel can see. They have the clock, the queue of keys, and for Panos the colours and the text on its screen.
 - **Registers**, for when it isn't its turn.
 
-A box is in one of four states: free, ready, waiting or stopped. "Stopped" means that it has ended, but its window still says why.
+A box is in one of four states: free, ready, waiting or stopped. "Stopped" means that it has ended, but its window still says why. All of its memory has gone by then but for a few pages, so that Return can start it again.
+
+**How many there can be depends on memory.** An idle Panos has about 670 KB of its own: half of that is its screen. Paint has about 1 MB, most of it the picture in its window. A box with neither has about 350 KB. So a machine with 256 MB can have 99, which is where the kernel's table ends. A new box is refused when only 2 MB are left, as those that are there may need some.
 
 ### Which programs there are
 
 | Program | Image | Note |
 |---|---|---|
-| Panos | `box/` and the port | Its picture is one window, that of a BBC Micro. It doesn't know about windows, but its programs can |
+| Panos | `box/` and the port | Its screen is one window, that of a BBC Micro. It doesn't know about windows, but its programs can |
+| **Any other program**, such as Paint | The same | A box with Panos in it that nobody sees: the next section |
 | Files | The same | It is Panos with a window in place of the prompt, so it sees files just as Panos does |
-| Monitor, Paint | `monitor/`, `paint/` | Small programs, with only the window library |
+| Monitor | `monitor/` | A small program, with only the window library. It still works if Panos doesn't |
 | Desk | `desk/` | The dock. Always there, in the last box |
+
+### Every program is a Panos program
+
+There is one kind of program, and one way to make it: a `-rif` that `pcc` or `cc` has compiled. It can be on any disc, has files, pipes and the C library from Panos, and can open windows.
+
+**Typed at a prompt**, it runs in that box, as a program always did in Panos. **Started from Files or the dock**, it gets a box of its own (`PROGRAM_RUN`), and there is no prompt and no Panos screen. Such a box:
+
+1. starts Panos as usual, without showing it, and obeys "!Panos". `box/run.c` does this;
+2. goes to the directory that Files showed, and runs the program;
+3. **gets a Panos screen only if the program wants one**: it writes something, chooses a mode, or waits for a key. `box/screen.c` finds that out. Until then there isn't even memory for the picture;
+4. ends with the program, if there is no screen. If there is one, the prompt comes, so that the user can read what is there and go on. Edit asks not to have that, and its box ends when the user leaves it.
+
+So a program with windows shows only those, one that prints has somewhere to print, and an error can always be read. A program that does none of this can't be seen at all, but the Monitor lists it.
 
 ## Who starts and ends boxes
 
@@ -63,14 +80,13 @@ A box is in one of four states: free, ready, waiting or stopped. "Stopped" means
 | Who | Can |
 |---|---|
 | The kernel | Starts the desk and one Panos when the machine starts. If the desk ever stops, it starts it again within a second |
-| The desk, Files, and Panos | Ask for a new box (`CALL_BOX_START`) |
-| Any other program | Nothing of the kind, as one that went wrong could fill every box |
+| Any box but the Monitor | Asks for a new box (`CALL_BOX_START`) |
 | Any box | End itself (`CALL_STOP`), and no other |
 | The user | Close any window with its x, or stop the front box with Alt+K |
 
 **No box belongs to another.** Nothing is a parent of anything, as processes in Unix are. If Files starts a Panos and is then closed, that Panos goes on. The box that asked is told a number, and that is the end of its part.
 
-A box can only be given its program and a line or two to begin with: for Panos, commands that are typed at its prompt, and for Files, the directory to show.
+A box can only be given its program and a line or two to begin with: for Panos, commands that are typed at its prompt, for a program its directory and its command, and for Files the directory to show.
 
 ## What happens to what a box had
 
@@ -109,9 +125,9 @@ Each of these is the kernel's, and a box only has the use of it.
 | `shared/` | `calls.h`: all that a box and the kernel agree on. Read this first |
 | `kernel/` | `kernel.h` says what each file is for. `box.c` and `schedule.c` are the heart of what is on this page |
 | `kernel/pc/`, `kernel/pi/` | What differs between machines |
-| `box/` | What joins the port to the kernel, and Files |
+| `box/` | What joins the port to the kernel, Files, and Paint, which is the command `pc:paint` |
 | `filing/` | The filing system for `pfs:`. It runs in each box, and not in the kernel |
-| `desk/`, `monitor/`, `paint/` | Programs with images of their own |
+| `desk/`, `monitor/` | Programs with images of their own |
 | `windows/` | The library for programs with windows |
 | `../decompile/` | The port of Panos. It would run on a machine by itself, and has almost nothing that knows about Pantheon |
 

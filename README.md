@@ -9,7 +9,7 @@ It is an experiment. **It has only been run in QEMU**, as a PC, a Raspberry Pi 3
 - **A kernel of its own**, with pre-emptive multitasking and protected memory.
 - **Panos in each box**: the C port in `../decompile`, with its interpreter for programs in 32016 code. Acorn's own programs run unchanged.
 - **A desktop**: a dock for starting programs, a browser for files, and windows that can be moved, stretched, or shrunk to a tile with a live picture of what is in them.
-- **Programs with windows** can be [compiled in Panos itself](docs/panos-programs.md).
+- **Programs with windows** can be [compiled in Panos itself](docs/panos-programs.md). Started from the file browser, they show only their own windows, and Panos stays out of sight.
 - **[A filing system of its own](docs/filing.md)**, which survives losing the power at any moment, and can repair itself.
 - **[A C99 compiler](docs/pcc.md)** that runs in a box. It can compile itself there.
 - **Pipes**: `pipe:` joins a program in one box to a program in another.
@@ -25,7 +25,7 @@ The [releases](https://github.com/drdpj/pantheon/releases) have files for QEMU a
 
 ### Building it
 
-The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `f91d44a`:
+The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `b0ad8c4`:
 
 ```
 git clone https://github.com/drdpj/panos decompile
@@ -45,12 +45,12 @@ try.cmd
 | The line, the square and the red x | Make it a tile at the bottom of the screen, make it as large as it can be, and close it |
 | Click on a tile | Brings that window back |
 | Click on a program in the dock | Shows its window, or starts it. The right button always starts another |
-| Double-click in Files | Opens a directory, runs a program in a new box, or opens a text in Acorn's Edit |
+| Double-click in Files | Opens a directory, runs a program, or opens a text in Acorn's Edit |
 
 | Key | Does |
 |---|---|
 | F11 | Brings the window at the back to the front |
-| Alt with 1 to 7 | Brings that box to the front |
+| Alt with 1 to 9 | Brings that box to the front |
 | F12 | Gives Panos's picture the whole screen, or stops that |
 | Alt+K | Stops the front box |
 | Return | Starts it again, if it has stopped |
@@ -59,7 +59,7 @@ Type `help` for Acorn's programs, and `pc:help` for the others and the keys. `pc
 
 `pcc hello.c` compiles C99, if you have made the compiler: see [docs/pcc.md](docs/pcc.md).
 
-It begins with one box with Panos. There can be seven boxes besides the dock. The monitor and the paint program have nothing to do with Panos: one shows what each box is doing, and the other is for drawing with the mouse.
+It begins with one box with Panos. There can be as many more as there is memory for: 40 of the paint program need about 44 MB. The monitor shows what each box is doing.
 
 To see programs talk to each other, type this in one box with Panos. It waits:
 
@@ -103,7 +103,7 @@ That needs Clang, lld and llvm-objcopy. `try_pi.cmd` starts a Pi 3 in QEMU, and 
 | `pcc/`, [docs/pcc.md](docs/pcc.md) | A C99 compiler, which runs in a box or on another computer |
 | `toolchain/` | An assembler and a linker for native programs, which also run in a box |
 | `filing/`, [docs/filing.md](docs/filing.md) | The filing system for `pfs:` |
-| `desk/`, `monitor/`, `paint/` | The dock, and two programs with windows |
+| `desk/`, `monitor/` | The dock, and what shows the boxes |
 | `tests/` | The tests: see below |
 
 **Boxes.** A box thinks that it is a PC with only itself on it. The kernel interrupts it for the timer and for keys, as a PC would, and it goes on from there. So the port needed no changes. Pages of memory come when a box first touches them, so a Panos that isn't doing much has about 300 KB, though it could use 48 MB.

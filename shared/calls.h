@@ -18,20 +18,22 @@
 #include <stdint.h>
 
 enum {
-    CALL = 0x80, /* the interrupt, on x86 */
-    MOST_BOXES = 8,
-    DESK_BOX = 7, /* the last is always for the desk, which has the dock */
+    CALL = 0x80,      /* the interrupt, on x86 */
+    MOST_BOXES = 100, /* memory is what really limits them */
+    DESK_BOX = 99,    /* the last is always for the desk, which has the dock */
     PAGE_SIZE = 4096,
 };
 
 /* ---- Memory ---- */
 
 /* A box can use any address below BOX_MEMORY_END. The kernel gives it a page of zeros when it first
-   touches one. What it shares with the kernel is above that, and so are its windows' pictures. */
+   touches one, and so it does for the picture. What it shares with the kernel is above that, and so
+   are its windows. */
 enum {
     BOX_IMAGE = 0x1000000, /* below this is all for Panos and its programs */
     BOX_MEMORY_END = 0x3000000,
     BOX_SHARED = 0x3400000,
+    BOX_PICTURE = 0x3800000, /* the Panos screen: a byte for each dot */
     BOX_WINDOWS = 0x10000000,
     WINDOW_ROOM = 0x800000, /* for each window, so the first is at BOX_WINDOWS */
 };
@@ -48,7 +50,7 @@ struct image {
     uint32_t stack;     /* the first address after its stack */
     uint32_t data;
     uint32_t end;         /* of what is in the image. Zeros follow */
-    uint32_t has_picture; /* whether the kernel should show the picture in struct shared */
+    uint32_t has_picture; /* whether the kernel should show a Panos screen */
 };
 
 /* ---- Interrupts ---- */
@@ -62,12 +64,15 @@ enum {
 
 /* ---- Programs ---- */
 
-/* What a box can run. Panos and the files are the same image, which looks at "program" in struct
-   shared. */
+/* What a box can run. Panos, a program and the files are the same image, which looks at "program"
+   in struct shared. */
 enum box_program {
     PROGRAM_PANOS, /* its command is typed at the prompt, a line at a time */
     PROGRAM_MONITOR,
-    PROGRAM_PAINT,
+    PROGRAM_RUN, /* a program for Panos, without a Panos screen until it wants one. Its command has
+                    two lines: a directory, or nothing, and what would be typed at the prompt. With
+                    a
+                    '!' in front of that, the box ends when the program does */
     PROGRAM_FILES, /* its command is the directory to show */
     PROGRAM_DESK,
     PROGRAM_COUNT,
@@ -86,6 +91,8 @@ enum {
     COMMAND_SIZE = 512,
 };
 
+/* The empty part is before the text, so that the kernel needs only the first page.
+   NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding) */
 struct shared {
     /* Whether the box can be interrupted. Exceptions happen all the same. If the kernel would have
        interrupted it, but may not, it sets "is_held". The box then makes a CALL_DELIVER once it
@@ -101,19 +108,21 @@ struct shared {
     volatile uint32_t key_out;
     volatile uint8_t keys[KEY_QUEUE_SIZE];
 
-    /* What a box with "has_picture" shows: a colour for each number, as 16_RRGGBB, and a byte for
-     * each dot. */
-    volatile uint32_t colours[COLOUR_COUNT];
-    uint8_t picture[PICTURE_WIDTH * PICTURE_HEIGHT_SHOWN];
-
-    /* The text in the picture, for programs that test the system. */
-    volatile uint16_t cells[TEXT_ROWS * TEXT_COLUMNS];
+    volatile uint32_t colours[COLOUR_COUNT]; /* of the Panos screen, as 16_RRGGBB */
     volatile uint32_t cursor_x;
     volatile uint32_t cursor_y;
 
     volatile uint32_t has_keyboard; /* it is in front, so typing goes to it */
     uint32_t program;               /* enum box_program: which the box runs */
     char command[COMMAND_SIZE]; /* what it should do first, or empty. That depends on the program */
+
+    /* The text on the screen, for programs that test the system. The kernel itself only uses the
+       page before this. */
+    volatile uint16_t cells[TEXT_ROWS * TEXT_COLUMNS] __attribute__((aligned(PAGE_SIZE)));
+};
+
+enum {
+    SHARED_PAGES = sizeof(struct shared) / PAGE_SIZE,
 };
 
 /* ---- Calls ---- */
@@ -162,15 +171,17 @@ enum call {
     CALL_CACHE_SYNC,       /* writes everything on the disc now */
 
     CALL_BOX_START, /* returns the number of a new box, or an error:   enum box_program, command,
-                       length. Only Panos, the files and the desk may do this */
+                       length. Only Panos, its programs, the files and the desk may do this */
     CALL_DESK_SHOW, /* brings a window of a program to the front, and returns whether there is one:
-                       enum box_program. Only the desk may */
+                       enum box_program, and for PROGRAM_RUN the program's name and its length. Only
+                       the desk may */
 
     /* Files that are open, so that no other box changes them. These return 1, or 0 if another box
        has the file.   disc, path, length, whether it is open for writing */
     CALL_FILE_OPEN,
     CALL_FILE_CLOSE,
     CALL_FILE_CAN_CHANGE, /* for a directory too, with all that is in it */
+    CALL_SCREEN_SHOW,     /* a program wants a Panos screen after all. Returns 0, or an error */
     /* New ones belong here, as programs have the numbers of the others in them. */
     CALL_COUNT,
 };
@@ -187,7 +198,7 @@ enum {
     PIPE_BROKEN = -3,    /* the reader has closed it */
     PIPE_IN_USE = -4,    /* another stream has this end */
     PIPE_NO_ROOM = -5,   /* there are too many pipes */
-    CALL_NO_ROOM = -6,   /* every box is in use */
+    CALL_NO_ROOM = -6,   /* there is no box, or no memory for it */
     CALL_REFUSED = -100, /* the arguments make no sense */
 };
 

@@ -4,7 +4,7 @@
 
 Pantheon runs several copies of Acorn's Panos at once, on a PC or a Raspberry Pi. Each has a **box** of its own, with its own memory, its own picture and a share of the processor. If a program goes wrong it can only spoil its own box, and the others go on as if nothing had happened.
 
-Around the boxes there is a desktop, with windows, a mouse and a dock from which programs are started. Some of the programs, such as the file browser and Paint, have nothing to do with Panos.
+Around the boxes there is a desktop, with windows, a mouse and a dock from which programs are started. Every program there is a Panos program, but Panos only shows itself when a program needs it. Paint, for example, is just a window to draw in.
 
 This guide is about using Pantheon. It says enough about Panos to begin with. Acorn's own *Panos Guide to Operations* describes that in full, and nearly all of it is true here too.
 
@@ -108,15 +108,15 @@ Closing a Panos window ends its box, and whatever was running there.
 |---|---|
 | Panos | A box with Acorn's Panos, and its prompt: Chapter 5 |
 | Files | The file browser: Chapter 4 |
-| Edit | Acorn's editor, in a Panos box of its own |
+| Edit | Acorn's editor |
 | Paint | A program for drawing with the mouse |
 | Monitor | What each box is doing, and how much memory it has |
 
-A click on one brings its window to the front, or starts the program if it isn't running. **The right button always starts another.** Edit always starts a new one.
+A click on one brings its window to the front, or starts the program if it isn't running. **The right button always starts another.**
 
 A lamp on a tile says that the program is running. The last tile is a clock.
 
-There can be seven boxes besides the dock. When they are all in use, nothing more starts until you close one.
+There can be as many boxes as there is memory for. On a PC with 256 megabytes that is far more than the screen has room for.
 
 ## Paint
 
@@ -129,7 +129,7 @@ A picture can't be saved. Paint is there as an example, for people who write pro
 | Key | Does |
 |---|---|
 | F11 | Brings the window at the back to the front, so several presses go through them all |
-| Alt and 1 to 7 | Brings that box to the front |
+| Alt and 1 to 9 | Brings that box to the front |
 | F12 | Gives Panos the whole screen, or stops that |
 | Alt and K | Stops the box in front at once, whatever it is doing |
 
@@ -152,8 +152,12 @@ What a double click does with a file depends on its kind, which is at the end of
 | Kind | A double click |
 |---|---|
 | A directory | Opens it |
-| A program, `-rif`, or commands, `-cmd` | Runs it, in a new box |
+| A program, `-rif`, or commands, `-cmd` | Runs it, in a box of its own |
 | A text, such as `-txt` or `-c` | Opens it in Acorn's Edit, in a new box |
+
+**A program that has windows shows only those.** One that prints something, or waits for a key, gets a Panos screen when it does. When that program has ended, the prompt is there, so that you can read what it said and go on typing. If nothing was printed, nothing is left.
+
+Leaving Edit closes its window. Shift with F3 leaves it, and then Y and Return.
 
 You can also type the first letters of a name to choose it, and then press Return.
 
@@ -428,7 +432,7 @@ These work in two steps, to compile and to link. The disc `host:` has an example
 -> link hello
 ```
 
-Then `hello` opens a window that says where the pointer is. The other example is `clock`.
+Then `hello` opens a window that says where the pointer is. The other example is `clock`. In Files, a double click on `hello-rif` starts it by itself.
 
 The C is from 1986: the types of arguments come after the brackets, and the compiler doesn't know `const` or `void *`. A program in Pascal is linked with `link NAME pas`.
 
@@ -534,7 +538,7 @@ Copy what can still be read to another disc, and format it again. `pc:check` nam
 |---|---|
 | F11 | Brings the window at the back to the front |
 | F12 | Gives Panos the whole screen, or stops that |
-| Alt and 1 to 7 | Brings a box to the front |
+| Alt and 1 to 9 | Brings a box to the front |
 | Alt and K | Stops the box in front |
 | Return | Starts it again, if it has stopped |
 | Escape | Stops a program, if that listens |

@@ -3,7 +3,7 @@
 #include "kernel.h"
 
 static struct box *preferred;
-static const struct box *has_floats; /* the box whose numbers are in the processor */
+static struct box *has_floats; /* the box whose numbers are in the processor */
 
 void schedule_prefer(struct box *box)
 {
@@ -26,12 +26,14 @@ void schedule_tick(void)
     if (box_current) {
         box_current->used++;
     }
-    for (uint32_t i = 0; i < MOST_BOXES; i++) {
-        boxes[i].has_tick = true;
-        boxes[i].shared->ticks = kernel_ticks;
+    for (uint32_t i = 0; i < boxes_used_count; i++) {
+        struct box *box = boxes_used[i];
+
+        box->has_tick = true;
+        box->shared->ticks = kernel_ticks;
         if (kernel_ticks % TICKS_IN_SECOND == 0) {
-            boxes[i].used_last = boxes[i].used;
-            boxes[i].used = 0;
+            box->used_last = box->used;
+            box->used = 0;
         }
     }
 }
@@ -55,12 +57,12 @@ static struct box *choose(void)
     if (first && is_ready(first)) {
         return first;
     }
-    for (uint32_t i = 1; i <= MOST_BOXES; i++) {
-        const uint32_t number = (last + i) % MOST_BOXES;
+    for (uint32_t i = 1; i <= boxes_used_count; i++) {
+        const uint32_t number = (last + i) % boxes_used_count;
 
-        if (is_ready(&boxes[number])) {
+        if (is_ready(boxes_used[number])) {
             last = number;
-            return &boxes[number];
+            return boxes_used[number];
         }
     }
     return 0;
@@ -94,10 +96,8 @@ static void use_floats(struct box *box)
     if (has_floats == box) {
         return;
     }
-    for (uint32_t i = 0; i < MOST_BOXES; i++) {
-        if (has_floats == &boxes[i]) {
-            machine_keep_floats(&boxes[i].floats);
-        }
+    if (has_floats) {
+        machine_keep_floats(&has_floats->floats);
     }
     machine_use_floats(&box->floats);
     has_floats = box;

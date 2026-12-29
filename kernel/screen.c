@@ -143,12 +143,12 @@ static void draw_row(int32_t y, int32_t from, int32_t to, uint32_t *row)
 /* Draws a row of the front box's picture, with every dot twice as large each way. */
 static void draw_large_row(const struct window *window, int32_t y, uint32_t *row)
 {
-    const uint8_t *dots = picture_line(window->box, (uint32_t)y / 2);
-    const uint32_t *colours = picture_colours(window->box);
+    static uint32_t dots[PICTURE_WIDTH];
 
+    picture_draw_dots(window, 0, (uint32_t)y / 2, PICTURE_WIDTH, dots);
     clear_bytes(row, SCREEN_WIDTH * sizeof *row);
     for (uint32_t x = 0; x < LARGE_WIDTH; x++) {
-        row[LARGE_LEFT + x] = colours[dots[x / 2]];
+        row[LARGE_LEFT + x] = dots[x / 2];
     }
 }
 

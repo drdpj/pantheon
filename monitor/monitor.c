@@ -25,8 +25,13 @@ enum {
     INK = 0xE8E8F0,
 };
 
-static const uint32_t box_colours[MOST_BOXES] = {
+static const uint32_t box_colours[] = {
     0xFFB040, 0x60D080, 0x60B0FF, 0xE080D0, 0xE0E060, 0xF08060, 0x60D8D8, 0xA0A8C0,
+};
+
+enum {
+    COLOUR_NUMBER = sizeof box_colours / sizeof *box_colours,
+    MOST_ROWS = 18, /* that fit on the screen */
 };
 
 /* How much of the processor each box had in each of the last seconds, the newest last. */
@@ -55,7 +60,7 @@ static void draw_graph(uint32_t number, int32_t top)
             height,
         };
 
-        draw_block(&picture, bar, box_colours[number]);
+        draw_block(&picture, bar, box_colours[number % COLOUR_NUMBER]);
     }
 }
 
@@ -72,7 +77,7 @@ static void draw_box(uint32_t number, uint32_t row, const struct box_report *rep
     const int32_t top = MARGIN + ((int32_t)row * ROW_HEIGHT);
     int32_t next;
 
-    (void)draw_text(&picture, MARGIN, top, report->name, box_colours[number]);
+    (void)draw_text(&picture, MARGIN, top, report->name, box_colours[number % COLOUR_NUMBER]);
     (void)draw_text(&picture, STATE_LEFT, top, describe(report), INK);
     next = draw_number(&picture, MARGIN, top + LINE, report->used, INK);
     next = draw_text(&picture, next, top + LINE, "%, and ", INK);
@@ -96,6 +101,7 @@ static void draw_all(window_t window)
     for (uint32_t i = 0; i < MOST_BOXES; i++) {
         rows += reports[i].state != BOX_FREE;
     }
+    rows = rows < MOST_ROWS ? rows : MOST_ROWS;
     if (picture.height != height_for(rows)) {
         (void)window_accept_size(window, WIDTH, height_for(rows));
         (void)window_picture(window, &picture);
@@ -105,7 +111,7 @@ static void draw_all(window_t window)
     rows = 0;
     for (uint32_t i = 0; i < MOST_BOXES; i++) {
         remember(i, reports[i].used);
-        if (reports[i].state != BOX_FREE) {
+        if (reports[i].state != BOX_FREE && rows < MOST_ROWS) {
             draw_box(i, rows, &reports[i]);
             rows++;
         }
