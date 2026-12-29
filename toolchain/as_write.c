@@ -75,7 +75,7 @@ static void add_distance(struct change change, struct value to, uint8_t *word)
     }
     const struct label *const label = &labels[to.symbol];
     if (label->part == PART_CODE) {
-        word_put(word, place_of(label) + to.extra - (change.offset + 4));
+        word_put(word, target_distance(word_get(word), change.offset, place_of(label) + to.extra));
         return;
     }
     if (label->is_global && to.extra == 0) {
@@ -86,9 +86,7 @@ static void add_distance(struct change change, struct value to, uint8_t *word)
         change.symbol =
             output_add_symbol(&output, NULL, sections[label->part], place_of(label) + to.extra);
     }
-    /* So that it is the same whatever is there: only the loader writes it. */
-    word_put(word, 0);
-    change.kind = CHANGE_CALL_X86;
+    change.kind = target_call;
     output_add_change(&output, change);
 }
 
@@ -125,7 +123,7 @@ static void add_changes(enum part number, struct bytes *section)
 struct bytes write_object(void)
 {
     sections_finish();
-    output_start(&output);
+    output_start(&output, target_machine);
     output.code = parts[PART_CODE].bytes;
     output.data = parts[PART_DATA].bytes;
     output.zeros = parts[PART_ZERO].bytes.used;

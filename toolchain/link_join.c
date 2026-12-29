@@ -66,7 +66,7 @@ static uint32_t add(const char *name, uint32_t section, uint32_t value)
 /* Nothing uses "main", but it may be in a library, as pcc's is. */
 void join_start(void)
 {
-    output_start(&output);
+    output_start(&output, 0); /* the first object says for which processor */
     const uint32_t number = add("main", SECTION_NONE, 0);
 
     known[number].is_used = true;
@@ -118,6 +118,7 @@ void join_object(const struct object *object)
     if (!numbers) {
         stop("there isn't enough memory");
     }
+    output.machine = header->machine;
     bytes_align(&output.code, CODE_ALIGNMENT);
     bytes_align(&output.data, DATA_ALIGNMENT);
     starts[SECTION_CODE] = output.code.used;

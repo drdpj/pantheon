@@ -46,16 +46,31 @@ cp "$work/objects/cc/ccom/i386-pc-linux-gnu-ccom" "$output/ccom"
 
 # ---- The assembler and the linker ----
 
-for program in as link; do
-    gcc -std=c99 -O2 -w -o "$output/${program}86" "$here/../toolchain/$program"_*.c \
-        "$here/../toolchain/output.c" "$here/../toolchain/store.c"
+# sources_of PROGRAM: as86 and asarm share what reads the source
+sources_of() {
+    case $1 in
+        as86) echo "$here"/../toolchain/as_*.c "$here"/../toolchain/x86_*.c ;;
+        asarm) echo "$here"/../toolchain/as_*.c "$here"/../toolchain/arm_*.c ;;
+        link86) echo "$here"/../toolchain/link_*.c ;;
+    esac
+    echo "$here/../toolchain/output.c" "$here/../toolchain/store.c"
+}
+
+# shellcheck disable=SC2046 # these names have no spaces
+for program in as86 asarm link86; do
+    gcc -std=c99 -O2 -w -o "$output/$program" $(sources_of $program)
 done
 
 # ---- The headers ----
 
-rm -rf "$output/include" "$output/pcc.lib"
+rm -rf "$output/include" "$output/pcc.lib" "$output/pcc-arm.lib"
 copy "$panos_pcc" panos-pcc-ns32k "$work/panos-pcc"
 mv "$work/panos-pcc/lib" "$work/library"
+# The tests are of the same version. They look for the library beside them.
+rm -rf "$output/tests" "$output/lib"
+cp -r "$work/panos-pcc/tests" "$output/tests"
+mkdir "$output/lib"
+cp "$work/library/longlong.c" "$work/library/longflt.c" "$output/lib/"
 cp -r "$work/library/include" "$output/include"
 cp "$here"/include/*.h "$output/include/"
 # On the 32016 a procedure of Panos takes its arguments off the stack. For native programs it leaves
@@ -66,13 +81,25 @@ sed -i 's/__attribute__((stdcall))//' "$output/include/panos.h"
 
 # These are for Acorn's own library underneath, and here it is ours. heap.c has what cheap.c has.
 rm "$work/library/C_INIT.c" "$work/library/C_MORECORE.c" "$work/library/cheap.c"
-cp "$here"/library/*.c "$here"/library/*.S "$work/library/"
+cp "$here"/library/*.c "$work/library/"
 cd "$work/library"
-for source in *.c *.S; do
-    python3 "$here/pcc.py" --tools "$output" --library -c "$source" -o "$source.o" ||
-        { echo "build: $source"; exit 1; }
-done
-"$output/link86" -library -o "$output/pcc.lib" ./*.o
+
+# make_library MACHINE LIBRARY OPTION...
+make_library() {
+    objects=$work/library-$1
+    machine=$1
+    library=$2
+    shift 2
+    mkdir "$objects"
+    ls -- *.c "$here/library/$machine"/*.S | xargs -P 8 -I '{}' sh -c '
+        python3 "$0" --library -c "$1" -o "$2/$(basename "$1").o" "$3" "$4" ${5:+"$5"} ||
+            { echo "build: $1"; exit 255; }' \
+        "$here/pcc.py" '{}' "$objects" --tools "$output" "$@" || exit 1
+    "$output/link86" -library -o "$output/$library" "$objects"/*.o
+}
+
+make_library x86 pcc.lib
+make_library arm pcc-arm.lib --arm
 cp LICENSE-maths.txt "$work/panos-pcc/LICENSE" "$output/"
 cp "$here/../licences/pcc.txt" "$output/LICENSE-pcc"
 
@@ -87,7 +114,7 @@ cp "$here/../licences/pcc.txt" "$output/LICENSE-pcc"
 own=$output/self
 panos=$work/library/panos
 rm -rf "$own"
-mkdir -p "$own/cpp" "$own/ccom" "$output/box"
+mkdir -p "$own/cpp" "$own/ccom"
 
 # collect PROGRAM DIRECTORY FILES...: copies them, unless an earlier directory had the same
 collect() {
@@ -143,22 +170,43 @@ for program in cpp ccom; do
             collect "$program" "$work/$place" $(headers "$work/$place")
     done
     cp "$panos/pccmain.c" "$own/$program/"
-    (
-        cd "$own/$program"
-        ls -- *.c | xargs -P 8 -I '{}' \
-            python3 "$here/pcc.py" --tools "$output" -I . -c -o '{}.o' '{}' 2>"$work/$program.log" ||
-            { echo "build: $program, for a box"; cat "$work/$program.log"; exit 1; }
-        python3 "$here/pcc.py" --tools "$output" -o "$output/box/$program.rif" ./*.o
-    )
 done
-python3 "$here/pcc.py" --tools "$output" -o "$output/box/pcc.rif" "$here/box/pcc.c"
 
-# ---- The assembler and the linker again, to run in a box ----
+# compile_own BOX SUFFIX OPTION...: everything that a box needs, for one machine
+compile_own() {
+    box=$output/$1
+    suffix=$2
+    shift 2
+    mkdir -p "$box"
+    for program in cpp ccom; do
+        (
+            cd "$own/$program"
+            ls -- *.c | xargs -P 8 -I '{}' \
+                python3 "$here/pcc.py" --tools "$output" "$@" -I . -c -o "{}.$suffix" '{}' \
+                2>"$work/$program.log" ||
+                { echo "build: $program, for a box"; cat "$work/$program.log"; exit 1; }
+            # pcc.py knows an object by its name.
+            mkdir -p "$work/$suffix-$program"
+            for object in *."$suffix"; do
+                cp "$object" "$work/$suffix-$program/$(basename "$object" ".$suffix").o"
+            done
+            python3 "$here/pcc.py" --tools "$output" "$@" -o "$box/$program.rif" \
+                "$work/$suffix-$program"/*.o
+        ) || exit 1
+    done
+    python3 "$here/pcc.py" --tools "$output" "$@" -o "$box/pcc.rif" "$here/box/pcc.c"
+    # The command there has names for these.
+    assembler=as86
+    [ "$suffix" = o ] || assembler=asarm
+    for program in $assembler link86; do
+        # shellcheck disable=SC2046 # these names have no spaces
+        python3 "$here/pcc.py" --tools "$output" "$@" -o "$box/$program.rif" $(sources_of $program)
+    done
+}
 
-for program in as link; do
-    python3 "$here/pcc.py" --tools "$output" -o "$output/${program}86.rif" \
-        "$here/../toolchain/$program"_*.c "$here/../toolchain/output.c" "$here/../toolchain/store.c"
-done
+compile_own box o
+compile_own box-arm arm.o --arm
+cp "$output/box/as86.rif" "$output/box/link86.rif" "$output/"
 
 # ---- Rob's own, for 32016 programs ----
 
@@ -170,9 +218,13 @@ for program in panasm panlink; do
 done
 # All that a box needs is in one directory. As "pcc" on one of the discs, it gives every box the
 # command.
-cp "$output/as86.rif" "$output/link86.rif" "$output/pcc.lib" "$output"/LICENSE* "$output/box/"
-rm -rf "$output/box/include"
-cp -r "$output/include" "$output/box/include"
+cp "$output/pcc.lib" "$output/box/"
+cp "$output/pcc-arm.lib" "$output/box-arm/pcc.lib"
+for box in box box-arm; do
+    cp "$output"/LICENSE* "$output/$box/"
+    rm -rf "$output/$box/include"
+    cp -r "$output/include" "$output/$box/include"
+done
 rm -rf "$output/examples"
 cp -r "$work/panlink/tests/data" "$output/examples"
 echo built

@@ -7,9 +7,10 @@ enum {
     ALIGNMENT = 8,
 };
 
-void output_start(struct output *output)
+void output_start(struct output *output, uint32_t machine)
 {
     memset(output, 0, sizeof *output);
+    output->machine = machine;
     bytes_add_zeros(&output->names, 1); /* so no name is at 0 */
 }
 
@@ -58,7 +59,7 @@ struct bytes output_file(struct output *output)
     const struct object_header header = {
         .magic = OBJECT_MAGIC,
         .version = OBJECT_VERSION,
-        .machine = MACHINE_X86,
+        .machine = output->machine,
         .code_size = output->code.used,
         .data_size = output->data.used,
         .zero_size = output->zeros,

@@ -8,7 +8,7 @@ enum {
 };
 
 /* The names here have no letter for the size, unless there is only one, or the letters mean
-   something else. What the numbers are depends on the function: as_encode.c. */
+   something else. What the numbers are depends on the function: x86_encode.c. */
 static const struct opcode opcodes[] = {
     {"mov", encode_move, 0, 0},
     {"lea", encode_address, 0x8D, 0},
@@ -178,6 +178,7 @@ bool assemble_instruction(const char *name, uint32_t length)
     if (it.size == 0) {
         it.size = size_of_operands(&it);
     }
+    target_before_instruction();
     it.opcode->encode(&it);
     return false;
 }

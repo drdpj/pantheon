@@ -50,10 +50,11 @@ def works():
     if sys.platform == 'win32':
         checks = ['wsl', '-d', 'Ubuntu', *checks]
     in_boxes = ['sh', 'tests/run_pcc.sh', '../build/pantheon', '../build/pcc']
+    on_a_pi = [*in_boxes, 'pi32']
     here = {**os.environ, 'PYTHON': sys.executable}
     return all(
         subprocess.run(command, cwd=HERE.parent, check=False, env=here).returncode == 0
-        for command in (checks, in_boxes)
+        for command in (checks, in_boxes, on_a_pi)
     )
 
 

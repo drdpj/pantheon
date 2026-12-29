@@ -93,6 +93,19 @@ def compare(work, source):
     return found
 
 
+def find_sources(work):
+    """Return the programs that are there, and write the random ones."""
+    # NaNs in constants aren't right yet: docs/pcc.md.
+    sources = [s for s in (generator.parent / 'pandora').glob('*.c') if s.name != 'ieee.c']
+    sources.append(pathlib.Path(__file__).resolve().parent / 'c/faults.c')
+    for seed in range(first, first + count):
+        source = work / f'random{seed}.c'
+        longs = ['longs'] if seed % 2 else []
+        source.write_bytes(run([sys.executable, generator, seed, *longs]).stdout)
+        sources.append(source)
+    return sources
+
+
 def main():
     with tempfile.TemporaryDirectory() as name:
         work = pathlib.Path(name)
@@ -106,14 +119,7 @@ def main():
             built = run(['gcc', '-O1', *GCC, '-c', '-o', work / f'system{number}.o', part])
             if built.returncode:
                 sys.exit(built.stderr.decode())
-        # NaNs in constants aren't right yet: docs/pcc.md.
-        sources = [s for s in (generator.parent / 'pandora').glob('*.c') if s.name != 'ieee.c']
-        sources.append(pathlib.Path(__file__).resolve().parent / 'c/faults.c')
-        for seed in range(first, first + count):
-            source = work / f'random{seed}.c'
-            longs = ['longs'] if seed % 2 else []
-            source.write_bytes(run([sys.executable, generator, seed, *longs]).stdout)
-            sources.append(source)
+        sources = find_sources(work)
         with concurrent.futures.ThreadPoolExecutor(10) as pool:
             results = [r for r in pool.map(lambda s: compare(work, s), sources) if r is not None]
         found = [f for one in results for f in one]

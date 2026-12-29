@@ -14,10 +14,11 @@ kernel, folder, programs = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3]) /
 kept = {p.name: p.read_bytes() for p in programs.iterdir()}
 
 files = {name: file for name, file in kept.items() if not name.endswith('.s')}
+PARTS = {'as': ('as_', 'x86_'), 'link': ('link_',)}
 # disc_with can't have names as long as some of these.
 sources = {}
 for file_name in sorted(kept):
-    if file_name.endswith('.s') and not file_name.startswith('areas'):
+    if file_name.endswith('.s') and not file_name.startswith(('areas', 'arm_')):
         short = f'p{len(sources)}'
         sources[file_name[:-2]] = short
         files[f'{short}.s'] = kept[file_name]
@@ -26,10 +27,10 @@ for part in 'ab':
 
 
 def parts_of(program):
+    """The objects of a program, in the order in which build.sh joins them."""
+    starts = [*PARTS[program], 'output', 'store']
     return ' '.join(
-        f'{short}-o'
-        for name, short in sources.items()
-        if name.startswith(program) or '_' not in name
+        f'{short}-o' for s in starts for name, short in sources.items() if name.startswith(s)
     )
 
 

@@ -9,6 +9,7 @@ usage: pcc.py [OPTIONS] FILE.c|FILE.o ...
   --names        show which names the program wants from the system
   --tools PLACE  what build.sh made, if that isn't ../../build/pcc
   --library      these are parts of the library itself
+  --arm          for a Raspberry Pi with the 32-bit kernel, and not for a PC
 
 In Panos the program "hello.rif" on a FAT disc is hello. This works on Linux. On Windows it runs
 itself again in Ubuntu (WSL).
@@ -26,11 +27,16 @@ HERE = pathlib.Path(__file__).resolve().parent
 COMPILER = ['-xuchar', '-xtemps', '-xdeljumps', '-xinline']
 PREDEFINED = {
     '__PCC__': 1,
-    '__i386__': 1,
     '__panos__': 1,
     '__pantheon__': 1,
     '__STDC_VERSION__': '199901L',
     '_ACORN': '',
+}
+
+# pcc itself always writes what x86 would do. asarm makes ARM code of that.
+MACHINES = {
+    'x86': {'name': '__i386__', 'assembler': 'as86', 'library': 'pcc.lib'},
+    'arm': {'name': '__arm__', 'assembler': 'asarm', 'library': 'pcc-arm.lib'},
 }
 
 
@@ -58,6 +64,7 @@ class Compiler:
         self.options, self.work = options, work
         self.tools = pathlib.Path(options.tools)
         self.count = 0
+        self.machine = MACHINES['arm' if options.arm else 'x86']
 
     def new(self, suffix):
         self.count += 1
@@ -74,7 +81,7 @@ class Compiler:
 
     def preprocess(self, source):
         result = self.new('.i')
-        names = [f'-D{n}={v}' for n, v in PREDEFINED.items()]
+        names = [f'-D{n}={v}' for n, v in {**PREDEFINED, self.machine['name']: 1}.items()]
         # The library's main sets up its files, and then calls the program's.
         names += [] if self.options.library else ['-Dmain=ansi_main']
         given = [f'-{k}{v}' for k in 'DUI' for v in getattr(self.options, k)]
@@ -94,13 +101,14 @@ class Compiler:
         if self.options.S:
             return assembly
         result = self.new('.o')
-        run(self.tools / 'as86', assembly, '-o', result)
+        run(self.tools / self.machine['assembler'], assembly, '-o', result)
         return result
 
     def link(self, objects, output):
         """Join everything with what it needs of the library, and make the program."""
         names = ['-names'] if self.options.names else []
-        run(self.tools / 'link86', '-o', output, *names, *objects, self.tools / 'pcc.lib')
+        library = self.tools / self.machine['library']
+        run(self.tools / 'link86', '-o', output, *names, *objects, library)
 
 
 def options():
@@ -116,6 +124,7 @@ def options():
     parser.add_argument('--names', action='store_true')
     parser.add_argument('--tools', default=HERE.parent.parent / 'build/pcc')
     parser.add_argument('--library', action='store_true')
+    parser.add_argument('--arm', action='store_true')
     return parser.parse_args()
 
 

@@ -1,12 +1,19 @@
 #!/bin/sh
 # Runs all the tests of pcc that need Pantheon, at the same time as each other.
-# usage: run_pcc.sh BUILD_FOLDER PCC      PCC is what pcc/build.sh made
+# usage: run_pcc.sh BUILD_FOLDER PCC [MACHINE]
+# PCC is what pcc/build.sh made. A machine is pc, which is the usual one, or pi32: a Pi Zero.
 #
 # pcc_programs.sh must have been run before, with PCC/programs as its folder. That has the tests that
-# need no box. This is only for a PC, as pcc makes nothing for a Raspberry Pi yet.
+# need no box.
 here=$(dirname "$0")
 output=$1
 pcc=$2
+programs=$pcc/programs
+if [ "${3:-pc}" = pi32 ]; then
+    output=$output/pi32
+    programs=$programs-arm
+    export PI=raspi0
+fi
 
 # run NAME TEST ARGUMENTS...
 run() {
@@ -23,10 +30,12 @@ run() {
 }
 
 bad=0
-run pcc pcc "$pcc/programs" &
+run pcc pcc "$programs" &
 tests=$!
-run toolchain toolchain "$pcc/programs" &
-tests="$tests $!"
+if [ "${3:-pc}" = pc ]; then
+    run toolchain toolchain "$programs" &
+    tests="$tests $!"
+fi
 run compiler compiler "$pcc" &
 tests="$tests $!"
 for part in 0 1 2 3; do

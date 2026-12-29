@@ -21,7 +21,7 @@ It is an experiment. **It has only been run in QEMU**, as a PC, a Raspberry Pi 3
 
 ## Trying it
 
-The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `0ac96c8`:
+The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `f91d44a`:
 
 ```
 git clone https://github.com/drdpj/panos decompile
@@ -117,14 +117,14 @@ That needs Clang, lld and llvm-objcopy. `try_pi.cmd` starts a Pi 3 in QEMU, and 
 - Menus.
 - In Files: copying a whole directory, or a file of more than about 14 MB.
 - The Raspberry Pi 4 and 5. Their USB sockets and interrupts are different.
-- pcc, and so C99 programs, on a Raspberry Pi. Acorn's C and Pascal compilers make native code there.
+- pcc, and so C99 programs, with the 64-bit kernel of a Raspberry Pi. Acorn's C and Pascal compilers make native code there.
 - The printer and `rs423:`. What is written to them is lost.
 - **Fair shares of the disc.** A program that took the lock and kept it would stop the others from using files. Panos never does that.
 - `copy` can't write to a pipe with the name that it is given, as it takes `pipe:x` for a directory. Use `-output pipe:x`, which most of Acorn's programs have. The prompt's own commands, such as `.help`, don't.
 
 ## Tests
 
-`sh tests/run.sh ../build/pantheon` runs them all at once, in about a minute. `run.sh ../build/pantheon pi64 pi32` runs the same ones as a Pi 3 and a Pi Zero. They type at the boxes in QEMU and read the screens. One of them, the rogue, makes calls with nonsense in them and tries what only a kernel may do, while the others must go on. `pcc_programs.sh` and then `run_pcc.sh` test pcc, and take a few minutes. They have it compile itself in a box. `guide.py` types the User Guide's examples, and compares what the machine answers with the guide. `sh lint.sh` checks the code against the port's [STYLE.md](../decompile/STYLE.md).
+`sh tests/run.sh ../build/pantheon` runs them all at once, in about a minute. `run.sh ../build/pantheon pi64 pi32` runs the same ones as a Pi 3 and a Pi Zero. They type at the boxes in QEMU and read the screens. One of them, the rogue, makes calls with nonsense in them and tries what only a kernel may do, while the others must go on. `pcc_programs.sh` and then `run_pcc.sh` test pcc, and take a few minutes. They have it compile itself in a box. `run_pcc.sh ../build/pantheon ../build/pcc pi32` does the same on a Pi Zero. `guide.py` types the User Guide's examples, and compares what the machine answers with the guide. `sh lint.sh` checks the code against the port's [STYLE.md](../decompile/STYLE.md).
 
 ## Licence
 

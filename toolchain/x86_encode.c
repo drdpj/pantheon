@@ -1,6 +1,6 @@
 /* The bytes of an instruction, as in Intel's manual. If there is a shorter form for some registers
    or small numbers, that is used. */
-#include "assembler.h"
+#include "x86.h"
 
 enum {
     BYTE = 1,
@@ -62,7 +62,7 @@ static bool is_small(const struct instruction *it, const struct value *value)
 static void put_amount(const struct instruction *it, const struct operand *operand)
 {
     if (it->size == WORD) {
-        put_value(operand->value, false);
+        put_value(operand->value);
         return;
     }
     if (operand->value.symbol != NO_SYMBOL) {
@@ -99,10 +99,10 @@ void encode_move(const struct instruction *it)
         move_number(it);
     } else if (is_accumulator(to) && is_plain_address(from)) {
         put_code(it, 0xA0);
-        put_value(from->value, false);
+        put_value(from->value);
     } else if (is_accumulator(from) && is_plain_address(to)) {
         put_code(it, 0xA2);
-        put_value(to->value, false);
+        put_value(to->value);
     } else if (is_register(from)) {
         put_code(it, 0x88);
         put_operand(from->number, to);

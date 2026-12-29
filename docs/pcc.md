@@ -25,7 +25,9 @@ hello
 - A line at the prompt can have 255 characters.
 - If a procedure is missing, the linker says nothing, as Panos may have it. The program names it when it is run.
 
-The command is there if one of the discs has a directory `pcc`, on `pfs:`, `host:` or `adfs:`. A box looks when it starts. `build.sh` below makes that directory: it is `../build/pcc/box`. If it is there, `build.py` makes a disc with it, `pcc.img`, and `try.cmd` uses that.
+It works on a PC, and on a Raspberry Pi with the 32-bit kernel: a Pi 1, Zero, 2 or 3. The 64-bit kernel has no pcc yet.
+
+The command is there if one of the discs has a directory `pcc`, on `pfs:`, `host:` or `adfs:`. A box looks when it starts. `build.sh` below makes that directory: it is `../build/pcc/box` for a PC and `../build/pcc/box-arm` for a Pi. If they are there, `build.py` puts the first on a disc for `try.cmd`, `pcc.img`, and the second on the card for `try_pi.cmd zero`.
 
 ## Compiling on another computer
 
@@ -41,17 +43,31 @@ And for each program, on Linux or Windows:
 python pcc/pcc.py hello.c
 ```
 
-That makes `hello.rif`, which is `hello` in Panos once it is on one of the discs. It can have windows, with `#include "window.h"`. The examples for Acorn's compiler, in `panos/`, can be compiled as they are.
+That makes `hello.rif`, which is `hello` in Panos once it is on one of the discs. It can have windows, with `#include "window.h"`. The examples for Acorn's compiler, in `panos/`, can be compiled as they are. With `--arm` the program is for a Raspberry Pi.
 
 ## How it works
 
 | Step | By |
 |---|---|
 | C to assembly language | pcc, with the changes in `pcc/patches/` |
-| Assembly language to an object | `as86`, in `toolchain/` |
+| Assembly language to an object | `as86`, in `toolchain/`, or for a Pi `asarm` |
 | Joining that with what is needed of the library | `link86`, in `toolchain/`. `decompile/native/object.h` describes the files |
 
 Rob's library does its own `printf`, files, mathematics and so on. Underneath it needs little: `open`, `read`, `write`, `lseek`, `close`, `malloc` and a few more. A program finds those in Panos by name when it starts, as programs from Acorn's compiler find theirs. `pcc/library/` has what had to be different here, such as `setjmp`.
+
+## How a Raspberry Pi gets its code
+
+pcc has a part for ARM, but it can't be used: only 8 of 40 test programs compiled at all, and those were often wrong. So **pcc always writes what an x86 would do, and `asarm` turns that into ARM code.** pcc uses only about 80 different instructions of x86, so that is a small program, and what was tested on x86 stays right.
+
+- **Each register of x86 has its own place** among ARM's 16. Three of the others are free for use within one instruction.
+- **The stack looks as on x86.** So the arguments are where native programs for ARM have them.
+- **The flags are followed.** After a subtraction, ARM's carry means the opposite of x86's. `asarm` remembers what set the flags, and chooses the right condition, or turns the carry over.
+- **The x87's stack** goes in fixed registers, as its depth is known at every instruction.
+- It is code for ARMv6 with VFPv2, so every Pi can run it. That has no division, so an object that divides gets a small procedure for it.
+
+The programs are about a quarter larger than on x86. How fast they are hasn't been measured, as they have only been run in QEMU.
+
+`tests/compare_arm.py` compares random programs with GCC's, as `compare.py` does for x86. It puts them all in one image that runs on a bare ARM1176 in QEMU, the processor of a Pi Zero. More than 1,300 different ones gave the same results. All 4,516 numbers of the library's test of its mathematical functions are right to the last bit, which the x87 can't do. And pcc compiles itself on a Pi Zero in QEMU, with the same result as on another computer.
 
 ## Its parts, in a box
 
@@ -103,11 +119,12 @@ These are reported to pcc's authors, as [66](https://github.com/PortableCC/pcc/i
 ## Not right, or not here
 
 - A NaN that is worked out while compiling, such as `INF - INF`, becomes 0.
-- The x87 keeps more digits than a `double` has until a number is stored. So the last digit of a result can be different, and what is too large for a `double` may not be infinity at once.
+- On ARM, dividing by 0 gives some number, and not an error.
+- On x86, the x87 keeps more digits than a `double` has until a number is stored. So the last digit of a result can be different, and what is too large for a `double` may not be infinity at once.
 - `printf` has no `%a`.
 - `__attribute__((weak))` and constructors, which as86 refuses.
 - `char` has no sign, as in Acorn's compiler.
 
 ## What is next
 
-**ARM and AArch64**, for the Raspberry Pi. pcc has both, but nobody here has tried them, and the same comparison must be done first.
+**AArch64**, for the 64-bit kernel. pcc's own part for it is no better than the one for ARM. A large [change](https://github.com/PortableCC/pcc/pull/47) by somebody else is waiting to be looked at there.

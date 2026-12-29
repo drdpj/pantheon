@@ -209,9 +209,13 @@ def find_slot(directory, name):
     return None
 
 
+# The folder of pcc/build.sh with the programs for this machine, and how its objects end.
+PCC_BOX, PCC_OBJECT = ('box-arm', '.arm.o') if PI else ('box', '.o')
+
+
 def pcc_files(pcc):
     """What makes pcc a command in every box, for disc_with. "pcc" is the folder that build.sh made."""
-    box = pathlib.Path(pcc) / 'box'
+    box = pathlib.Path(pcc) / PCC_BOX
     return {
         f'pcc/{p.relative_to(box).as_posix()}': p.read_bytes()
         for p in box.rglob('*')

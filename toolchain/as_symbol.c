@@ -71,6 +71,9 @@ void label_define(int32_t number)
     label->part = current_part;
     label->at = parts[current_part].bytes.used;
     label->pieces = parts[current_part].piece_count;
+    if (current_part == PART_CODE) {
+        target_note_label(number);
+    }
 }
 
 void label_define_numbered(uint32_t digit)

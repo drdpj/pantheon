@@ -48,7 +48,7 @@ static void put_numbers(uint32_t size)
         const struct value value = read_value();
 
         if (size == 4) {
-            put_value(value, false);
+            put_value(value);
         } else if (value.symbol == NO_SYMBOL) {
             put_number(value.extra, size);
         } else {

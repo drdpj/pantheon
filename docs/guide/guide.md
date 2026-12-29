@@ -383,7 +383,7 @@ The list appears in the first box.
 
 | Command | Language | Where |
 |---|---|---|
-| `pcc` | C as it is today: C99, and much of C11 | A PC |
+| `pcc` | C as it is today: C99, and much of C11 | A PC, and a Pi with the 32-bit kernel |
 | `cc` | C as it was in 1986, by Acorn | A PC and a Raspberry Pi |
 | `pascal` | Pascal, by Acorn | A PC and a Raspberry Pi |
 

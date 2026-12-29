@@ -254,19 +254,27 @@ def make_discs(output):
     (output / 'examples.img').write_bytes(blank.fat16_with(files, clusters=20000, root_sectors=16))
     files['panos.dat'] = (PORT / 'discs/panos-1.40.dat').read_bytes()
     files['pantheon.pfs'] = bytes(12 << 20)  # room for a disc of Pantheon's own kind
+    files.update(pcc_files(output, 'box-arm'))
     card = blank.fat16_with(files, clusters=31000, root_sectors=16, size=4)
     (output / 'examples_card.img').write_bytes(card.ljust(1 << (len(card) - 1).bit_length(), b'\0'))
 
 
+def pcc_files(output, name):
+    """Return the C99 compiler for a machine, if pcc/build.sh has made it. It is "pcc" in every box."""
+    made = output.parent / 'pcc' / name
+    if not (made / 'pcc.rif').exists():
+        return {}
+    return {
+        f'pcc/{p.relative_to(made).as_posix()}': p.read_bytes()
+        for p in sorted(made.rglob('*'))
+        if p.is_file()
+    }
+
+
 def make_pcc_disc(output):
-    """Make a disc with the C99 compiler, if pcc/build.sh has made that. It is "pcc" in every box."""
-    made = output.parent / 'pcc/box'
-    if (made / 'pcc.rif').exists():
-        files = {
-            f'pcc/{p.relative_to(made).as_posix()}': p.read_bytes()
-            for p in sorted(made.rglob('*'))
-            if p.is_file()
-        }
+    """Make a disc with the compiler for a PC. For a Pi it is on the card."""
+    files = pcc_files(output, 'box')
+    if files:
         (output / 'pcc.img').write_bytes(blank.fat16_with(files, clusters=8000, root_sectors=16))
 
 

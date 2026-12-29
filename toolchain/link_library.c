@@ -18,15 +18,20 @@ enum {
 /* The parts of a file may be anywhere in a library, so nothing here needs them to be aligned. */
 struct object object_read(const char *file, const uint8_t *at, uint32_t size)
 {
+    static uint32_t machine;
     struct object object = {.file = file};
     struct object_header *const header = &object.header;
 
     if (size >= sizeof *header) {
         memcpy(header, at, sizeof *header);
     }
-    if (header->magic != OBJECT_MAGIC || header->version != OBJECT_VERSION ||
-        header->machine != MACHINE_X86) {
-        stop("%s isn't an object file for x86", file);
+    if (header->magic != OBJECT_MAGIC || header->version != OBJECT_VERSION) {
+        stop("%s isn't an object file", file);
+    }
+    /* The first one says which processor the program is for. */
+    machine = machine == 0 ? header->machine : machine;
+    if (header->machine != machine) {
+        stop("%s is for another processor than the files before it", file);
     }
     const uint64_t whole = sizeof *header + (uint64_t)header->code_size + header->data_size +
                            ((uint64_t)header->symbol_count * sizeof(struct symbol)) +
@@ -61,7 +66,7 @@ struct change object_get_change(const struct object *object, uint32_t number)
     memcpy(&change, object->changes + (number * sizeof change), sizeof change);
     const uint32_t size =
         change.section == SECTION_CODE ? object->header.code_size : object->header.data_size;
-    if (change.symbol >= object->header.symbol_count || change.kind > CHANGE_CALL_X86 ||
+    if (change.symbol >= object->header.symbol_count || change.kind > CHANGE_WORD_A64 ||
         (change.section != SECTION_CODE && change.section != SECTION_DATA) || size < WORD ||
         change.offset > size - WORD) {
         stop("%s is damaged", object->file);

@@ -83,7 +83,9 @@ extern enum part current_part;
 
 void put_byte(uint32_t byte);
 void put_number(uint32_t number, uint32_t size); /* the lowest byte is first */
-void put_value(struct value value, bool is_distance);
+void put_value(struct value value);
+/* For a call or a jump whose length doesn't change. "word" is what the target wants there. */
+void put_distance(uint32_t word, struct value to);
 void put_alignment(uint32_t alignment);
 void put_jump(uint32_t opcode, struct value to);
 /* Decides which jumps are long, once the whole source is there. */
@@ -132,11 +134,23 @@ struct operand {
 };
 
 struct operand read_operand(void);
-/* Writes the bytes that say where an operand is. "field" is another register, or part of the
-   instruction. */
-void put_operand(uint32_t field, const struct operand *operand);
+/* ---- x86_target.c or arm_target.c ---- */
 
-/* ---- as_table.c, as_encode.c and as_encode_other.c ---- */
+extern const char target_name[]; /* of the program */
+extern const uint32_t target_machine;
+extern const enum change_kind target_call; /* how the loader changes a call */
+
+void target_start(const char *source); /* the whole text */
+void target_finish(void);
+/* The word for a jump at "from" in the code, which has "word" until then. */
+uint32_t target_distance(uint32_t word, uint32_t from, uint32_t to);
+/* Something will be aligned in the code. */
+void target_before_gap(void);
+void target_fill_gap(struct bytes *bytes, uint32_t size);
+void target_before_instruction(void);
+void target_note_label(int32_t label);
+
+/* ---- as_table.c, and x86_encode.c or the files for ARM ---- */
 
 enum {
     MOST_OPERANDS = 3

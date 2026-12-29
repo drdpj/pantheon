@@ -76,7 +76,7 @@ static void type_command(void)
     programs_serve_events();
 }
 
-#ifdef __i386__
+#if defined __i386__ || defined __arm__
 
 /* Adds a place to those where Panos looks for programs. */
 static void add_to_path(const char *place)
@@ -127,7 +127,7 @@ static void find_pcc(void)
 
 #else
 
-/* There is no pcc for a Raspberry Pi yet. */
+/* There is no pcc for AArch64 yet. */
 static void find_pcc(void)
 {
 }

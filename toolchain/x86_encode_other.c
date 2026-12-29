@@ -1,5 +1,5 @@
 /* The bytes of jumps, of those with nothing special, and of those for the x87. */
-#include "assembler.h"
+#include "x86.h"
 
 enum {
     CALL = 0xE8,
@@ -22,7 +22,7 @@ void encode_jump(const struct instruction *it)
         put_operand(it->opcode->field, to);
     } else if (it->opcode->code == CALL) {
         put_byte(CALL);
-        put_value(to->value, true);
+        put_distance(0, to->value);
     } else {
         put_jump(it->opcode->code, to->value);
     }

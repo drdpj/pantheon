@@ -25,7 +25,14 @@ enum {
 
 /* How this is always told that it is on Pantheon. The library's main sets up its files, and then
    calls the program's. */
-static const char predefined[] = "+D__PCC__=1,__i386__=1,__panos__=1,__pantheon__=1,"
+#ifdef __arm__
+#define PROCESSOR "__arm__=1"
+#define ASSEMBLER "pcc:asarm"
+#else
+#define PROCESSOR "__i386__=1"
+#define ASSEMBLER "pcc:as86"
+#endif
+static const char predefined[] = "+D__PCC__=1," PROCESSOR ",__panos__=1,__pantheon__=1,"
                                  "__STDC_VERSION__=199901L,_ACORN=,main=ansi_main";
 static const char compiler[] = "+xuchar +xtemps +xdeljumps +xinline";
 
@@ -186,7 +193,7 @@ static void compile(const char *source, const char *assembly)
 
 static void assemble(const char *assembly, const char *object)
 {
-    begin("pcc:as86");
+    begin(ASSEMBLER);
     add(assembly);
     add("-o");
     add(object);

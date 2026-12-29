@@ -1,6 +1,7 @@
-/* An assembler for x86, for what pcc writes and no more.
+/* An assembler for what pcc writes for x86, and no more. With arm_*.c in place of x86_*.c it makes
+   ARM code that does the same.
 
-   usage: as86 SOURCE [-o OBJECT]
+   usage: as86 SOURCE [-o OBJECT]      or asarm
 
    If that isn't given, the object is SOURCE with .o for its ending, or -o in Panos. */
 #include "assembler.h"
@@ -89,18 +90,20 @@ static void assemble(const char *name)
 {
     char *line = (char *)file_read(name).at;
 
+    target_start(line);
     for (uint32_t number = 1; line; number++) {
         char *const end = strchr(line, '\n');
 
         if (end) {
             *end = 0;
         }
-        (void)snprintf(message_start, MESSAGE_START_SIZE, "as86: %.250s, line %u", name,
+        (void)snprintf(message_start, MESSAGE_START_SIZE, "%s: %.250s, line %u", target_name, name,
                        (unsigned)number);
         assemble_line(line);
         line = end ? end + 1 : NULL;
     }
-    (void)snprintf(message_start, MESSAGE_START_SIZE, "as86: %.250s", name);
+    (void)snprintf(message_start, MESSAGE_START_SIZE, "%s: %.250s", target_name, name);
+    target_finish();
 }
 
 /* SOURCE with another ending. In Panos a "-" comes before that, and elsewhere a ".". */
@@ -126,7 +129,7 @@ int main(int argc, char **argv)
     const char *source = NULL;
     const char *object = NULL;
 
-    (void)snprintf(message_start, MESSAGE_START_SIZE, "as86");
+    (void)snprintf(message_start, MESSAGE_START_SIZE, "%s", target_name);
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) {
             object = argv[++i];
@@ -137,7 +140,7 @@ int main(int argc, char **argv)
         }
     }
     if (!source) {
-        stop("usage: as86 SOURCE [-o OBJECT]");
+        stop("usage: %s SOURCE [-o OBJECT]", target_name);
     }
     if (!object) {
         object = object_name(source);
