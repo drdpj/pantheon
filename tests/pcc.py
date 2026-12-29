@@ -10,32 +10,9 @@ import difflib
 import pathlib
 import sys
 
-from screen import Screen, disc_with
+from screen import Screen, disc_with, read_file
 
 kernel, folder, programs = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
-
-
-def read_file(disc, name):
-    """Read a file from the root of a disc that disc_with made: FAT16, with one sector in a cluster."""
-    disc = disc.read_bytes()
-    table_size, root_entries = (int.from_bytes(disc[at : at + 2], 'little') for at in (22, 17))
-    root = (1 + table_size) * 512
-    data = root + root_entries * 32
-    long_name = ''
-    for at in range(root, data, 32):
-        if disc[at + 11] == 15:  # a long name comes before its file. These need only one piece
-            letters = disc[at + 1 : at + 11] + disc[at + 14 : at + 26] + disc[at + 28 : at + 32]
-            long_name = letters.decode('utf-16le').partition('\0')[0]
-        elif long_name == name:
-            cluster = int.from_bytes(disc[at + 26 : at + 28], 'little')
-            size = int.from_bytes(disc[at + 28 : at + 32], 'little')
-            found = b''
-            while 2 <= cluster < 0xFFF0:
-                start = data + (cluster - 2) * 512
-                found += disc[start : start + 512]
-                cluster = int.from_bytes(disc[512 + cluster * 2 : 514 + cluster * 2], 'little')
-            return found[:size]
-    return b''
 
 
 def clean(text):

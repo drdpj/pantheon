@@ -65,6 +65,7 @@ cat adfs::0.$.PanosTests -output pipe:news
 | `windows/` | What a program needs to have windows. [docs/windows.md](docs/windows.md) explains it |
 | `panos/` | What a program that is compiled in Panos needs to have windows, and two examples |
 | `pcc/`, [docs/pcc.md](docs/pcc.md) | Compiling C99 for Pantheon on another computer |
+| `toolchain/` | An assembler and a linker for native programs, which also run in a box |
 | `monitor/`, `paint/` | Two programs with windows |
 | `tests/` | The tests: see below |
 
@@ -92,4 +93,4 @@ cat adfs::0.$.PanosTests -output pipe:news
 
 ## Licence
 
-The new code is MIT, like the port's: see [LICENSE](LICENSE). The kernel and the monitor also have the BBC Micro's character shapes, from `../decompile/io/io_shapes.h`, which says where those are from. The patches in `pcc/` are for pcc, whose own licences are BSD ones. A program that `pcc.py` makes has parts of Robert Smallshire's library in it: `build.sh` puts its licences beside it.
+The new code is MIT, like the port's: see [LICENSE](LICENSE). The kernel and the monitor also have the BBC Micro's character shapes, from `../decompile/io/io_shapes.h`, which says where those are from. The patches in `pcc/` are for pcc, whose own licences are BSD ones. A program that `pcc.py` makes has parts of Robert Smallshire's library in it: `build.sh` puts its licences beside it, and those of his `panasm` and `panlink`.

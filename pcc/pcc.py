@@ -21,8 +21,6 @@ import subprocess
 import sys
 import tempfile
 
-import elf
-
 HERE = pathlib.Path(__file__).resolve().parent
 # char has no sign, as in Acorn's compiler and on the Raspberry Pi.
 COMPILER = ['-xuchar', '-xtemps', '-xdeljumps', '-xinline']
@@ -96,18 +94,13 @@ class Compiler:
         if self.options.S:
             return assembly
         result = self.new('.o')
-        run('as', '--32', '-o', result, assembly)
+        run(self.tools / 'as86', assembly, '-o', result)
         return result
 
-    def link(self, objects):
-        """Join everything with what it needs of the library, and return the program."""
-        whole = self.new('.o')
-        library = self.tools / 'libc.a'
-        run('ld', '-m', 'elf_i386', '-r', '-d', '-u', 'main', '-o', whole, *objects, library)
-        try:
-            return elf.convert(whole.read_bytes())
-        except elf.Refused as reason:
-            sys.exit(f'pcc: {reason}')
+    def link(self, objects, output):
+        """Join everything with what it needs of the library, and make the program."""
+        names = ['-names'] if self.options.names else []
+        run(self.tools / 'link86', '-o', output, *names, *objects, self.tools / 'pcc.lib')
 
 
 def options():
@@ -138,11 +131,8 @@ def main():
                 name = pathlib.Path(source).with_suffix(result.suffix).name
                 shutil.copyfile(result, given.output or name)
             return
-        program = compiler.link(results)
-    if given.names:
-        print(*program.missing(), sep='\n')
-    output = given.output or pathlib.Path(given.files[0]).with_suffix('.rif').name
-    pathlib.Path(output).write_bytes(program.file())
+        output = given.output or pathlib.Path(given.files[0]).with_suffix('.rif').name
+        compiler.link(results, output)
 
 
 if __name__ == '__main__':

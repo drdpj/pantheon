@@ -25,6 +25,15 @@ for name in ansi files floats names; do
 done
 cp "$here/c/modern.expected" "$output/"
 python3 "$here/../pcc/pcc.py" --tools "$tools" -o "$output/modern.rif" "$here/c/modern.c"
+# What toolchain.py assembles in Pantheon.
+rm -rf "$output/toolchain"
+mkdir "$output/toolchain"
+for source in "$here"/../toolchain/*.c; do
+    python3 "$here/../pcc/pcc.py" --tools "$tools" -S \
+        -o "$output/toolchain/$(basename "$source" .c).s" "$source"
+done
+cp "$tools"/*.rif "$tools/pcc.lib" "$tools"/examples/areas* "$output/toolchain/"
+python3 "$here/assembler.py" "$tools/as86" "$output"/toolchain/*_*.s
 # On the local disc, as there are thousands of small files.
 cp -r "$tools" "$work/tools"
 python3 "$here/compare.py" "$work/tools" "$tests/random-c.py" "${COUNT:-150}"

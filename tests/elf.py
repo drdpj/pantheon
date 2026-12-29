@@ -1,6 +1,6 @@
 """Turn an object file from GNU's assembler (ELF, for i386) into a native program for Panos.
 
-decompile/native/object.h describes what comes out. pcc.py uses this.
+decompile/native/object.h describes what comes out. assembler.py compares as86 with this.
 """
 
 import struct
