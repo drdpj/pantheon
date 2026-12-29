@@ -158,7 +158,10 @@ def disc_with(folder, name, files):
     acorn = (HERE.parent.parent / 'decompile/discs/panos-1.40.dat').read_bytes()
     disc = pathlib.Path(folder) / f'{name}.img'
     files = {**files, 'panos.dat': acorn}
-    disc.write_bytes(blank.fat16_with(files, clusters=65000, root_sectors=16))
+    # Acorn's disc nearly fills the first of these.
+    size = 1 if sum(map(len, files.values())) < 32_800_000 else 4
+    clusters = 65000 if size == 1 else 31000
+    disc.write_bytes(blank.fat16_with(files, clusters, root_sectors=16, size=size))
     return f'file={disc.as_posix()},format=raw'
 
 

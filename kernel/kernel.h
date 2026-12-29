@@ -176,6 +176,23 @@ int32_t disc_unlock(const struct box *box, bool changed);
 /* The box has gone. */
 void disc_forget(const struct box *box);
 
+/* ---- cache.c: pages of the discs, in memory ---- */
+
+enum {
+    MOST_DISCS_KEPT = 4,
+};
+
+/* These are for whole pages. "block" is the first of the disc's blocks. */
+bool cache_read(uint32_t disc, uint32_t block, uint8_t *to);
+/* Writes it later. A summary only goes to the disc when everything else has. */
+bool cache_write(uint32_t disc, uint32_t block, const uint8_t *from, bool is_summary);
+bool cache_is_written(uint32_t disc, uint32_t block);
+void cache_forget(uint32_t disc, uint32_t block);
+void cache_forget_all(uint32_t disc, uint32_t block, uint32_t count);
+/* Writes everything now. Returns false if it can't. */
+bool cache_sync(uint32_t disc);
+void cache_tick(void);
+
 /* ---- pipe.c ---- */
 
 int32_t pipe_open(const struct box *box, const char *name, uint32_t length, bool writes);

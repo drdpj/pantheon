@@ -7,6 +7,8 @@
    has been a change. The filing systems find a file by its name each time, so nothing else can be
    out of date.
 
+   Pantheon's own filing system has a disc to itself, or a part of one, or a file on a FAT disc.
+
    A box doesn't know which files another has open. So it can delete one that another is reading,
    and then the other gets an error. */
 #include "../../decompile/disc/adfs.h"
@@ -16,6 +18,7 @@
 #include "../../decompile/disc/filing_device.h"
 #include "../../decompile/system/system.h"
 #include "../shared/ask.h"
+#include "discs.h"
 
 struct disc {
     struct volume shared; /* first: what Panos has, whose procedures take the lock */
@@ -24,80 +27,56 @@ struct disc {
     const char *kind;
     struct adfs adfs;
     struct fat fat;
+    struct pfs pfs;
+    struct pfs_place place; /* where "pfs" is, or would be */
+};
+
+/* After the machine's own discs, these are for those that are parts of them. */
+enum {
+    ADFS_FILE = HARDWARE_MOST_DISCS,
+    PFS_FILE,
+    PFS_PART,
 };
 
 static struct disc discs[MOST_DISCS];
-
-/* ---- Blocks ---- */
-
-struct drive {
-    struct blocks blocks; /* first, so that a pointer to one is a pointer to the other */
-    uint32_t number;
-};
-
-static uint32_t smaller(uint32_t a, uint32_t b)
-{
-    return a < b ? a : b;
-}
-
-static bool transfer(const struct blocks *blocks, enum call call, uint32_t block, uint32_t count,
-                     uint32_t place)
-{
-    const struct drive *drive = (const struct drive *)blocks;
-
-    while (count != 0) {
-        const uint32_t some = smaller(count, DISC_MOST_BLOCKS);
-
-        if (ask(call, drive->number, block, some, place) != 1) {
-            return false;
-        }
-        block += some;
-        place += some * BLOCK_SIZE;
-        count -= some;
-    }
-    return true;
-}
-
-static bool read_blocks(struct blocks *blocks, uint32_t block, uint32_t count, uint8_t *to)
-{
-    return transfer(blocks, CALL_DISC_READ, block, count, address_of(to));
-}
-
-static bool write_blocks(struct blocks *blocks, uint32_t block, uint32_t count, const uint8_t *from)
-{
-    return transfer(blocks, CALL_DISC_WRITE, block, count, address_of(from));
-}
-
-struct block_device *hardware_find_disc(uint32_t number)
-{
-    static struct drive drives[HARDWARE_MOST_DISCS];
-    struct drive *drive = &drives[number];
-    const int32_t size = ask(CALL_DISC_SIZE, number, 0, 0, 0);
-
-    if (size <= 0) {
-        return 0;
-    }
-    drive->number = number;
-    drive->blocks.read = read_blocks;
-    drive->blocks.write = write_blocks;
-    blocks_start(&drive->blocks, (uint32_t)size);
-    return &drive->blocks.device;
-}
+static const struct filing_system with_lock; /* below */
 
 /* ---- The lock ---- */
 
 static int32_t changes_known; /* how often the discs had changed when this last had the lock */
 
-/* Has a filing system forget what it knows of its disc. */
+/* Uses a disc of Pantheon's own kind, if this is one. */
+static bool open_pfs(struct disc *disc)
+{
+    if (disc->place.device.block_count == 0 || pfs_open(&disc->pfs, &disc->place.device) < 0) {
+        return false;
+    }
+    disc->shared.system = &with_lock;
+    disc->kind = "PFS";
+    disc->own = &disc->pfs.volume;
+    return true;
+}
+
+/* Has a filing system forget what it knows of its disc. A disc that had none may have been
+   formatted. */
 static void start_again(struct disc *disc)
 {
-    const uint32_t kept = disc->fat.kept_cluster;
+    uint32_t kept[FAT_MOST_KEPT];
 
     if (disc->own == &disc->adfs.volume) {
         (void)adfs_open(&disc->adfs, disc->device);
     } else if (disc->own == &disc->fat.volume) {
+        for (uint32_t i = 0; i < FAT_MOST_KEPT; i++) {
+            kept[i] = disc->fat.kept_clusters[i];
+        }
         (void)fat_open(&disc->fat, disc->device);
-        disc->fat.kept_cluster = kept;
+        for (uint32_t i = 0; i < FAT_MOST_KEPT; i++) {
+            disc->fat.kept_clusters[i] = kept[i];
+        }
+    } else if (disc->own) {
+        (void)pfs_open(&disc->pfs, disc->pfs.device);
+    } else if (open_pfs(disc)) {
+        filing_device_add_own(&disc->shared);
     }
 }
 
@@ -210,6 +189,8 @@ static void open_disc(struct disc *disc, struct block_device *device)
         disc->kind = "ADFS";
         disc->own = &disc->adfs.volume;
         filing_device_add_adfs(&disc->shared);
+    } else if (open_pfs(disc)) {
+        filing_device_add_own(&disc->shared);
     } else if (fat_open(&disc->fat, device) >= 0) {
         disc->kind = fat_kind(&disc->fat);
         disc->own = &disc->fat.volume;
@@ -217,33 +198,62 @@ static void open_disc(struct disc *disc, struct block_device *device)
     }
 }
 
-/* The first FAT disc can have an ADFS disc as a file. */
-static void open_file_disc(struct disc *disc)
+/* The first FAT disc can have others as files. */
+static void open_files(void)
 {
-    static struct file_disc file;
+    static struct file_disc adfs_file;
+    static struct file_disc pfs_file;
+    uint32_t number = 0;
 
-    for (uint32_t i = 0; i < HARDWARE_MOST_DISCS; i++) {
-        if (discs[i].own == &discs[i].fat.volume) {
-            if (file_disc_open(&file, &discs[i].fat, "$.panos/dat") >= 0) {
-                open_disc(disc, &file.device);
-            }
-            return;
+    while (number < HARDWARE_MOST_DISCS && discs[number].own != &discs[number].fat.volume) {
+        number++;
+    }
+    if (number == HARDWARE_MOST_DISCS || discs[number].own == 0) {
+        return;
+    }
+    if (file_disc_open(&adfs_file, &discs[number].fat, "$.panos/dat") >= 0) {
+        open_disc(&discs[ADFS_FILE], &adfs_file.device);
+    }
+    if (file_disc_open(&pfs_file, &discs[number].fat, "$.pantheon/pfs") >= 0) {
+        pfs_place_in_file(&discs[PFS_FILE].place, number, &pfs_file);
+        if (open_pfs(&discs[PFS_FILE])) {
+            filing_device_add_own(&discs[PFS_FILE].shared);
         }
     }
+}
+
+/* A disc that is divided can have a part for Pantheon. */
+static void open_part(uint32_t number, struct block_device *device)
+{
+    struct disc *disc = &discs[PFS_PART];
+
+    if (!disc->own && pfs_place_in_part(&disc->place, number, device) && open_pfs(disc)) {
+        filing_device_add_own(&disc->shared);
+    }
+}
+
+/* Taking the lock is enough, as that looks at every disc if another box has changed any. */
+static void look_again(void)
+{
+    lock();
+    (void)unlock(false, 0);
 }
 
 /* Finds the discs. IO must have been started. */
 void discs_start(void)
 {
+    filing_device_name_own("pfs", look_again);
     lock();
     for (uint32_t i = 0; i < HARDWARE_MOST_DISCS; i++) {
         struct block_device *device = hardware_find_disc(i);
 
         if (device) {
+            pfs_place_whole(&discs[i].place, i, device);
             open_disc(&discs[i], device);
+            open_part(i, device);
         }
     }
-    open_file_disc(&discs[HARDWARE_MOST_DISCS]);
+    open_files();
     (void)unlock(false, 0);
     (void)filing_device_start(); /* if it fails there are no files, and File says so */
 }
@@ -252,4 +262,35 @@ void discs_start(void)
 const char *discs_kind(int number)
 {
     return discs[number].kind;
+}
+
+/* ---- For pfs_commands.c ---- */
+
+struct pfs_device *discs_pfs_device(uint32_t number)
+{
+    struct disc *disc = number < MOST_DISCS ? &discs[number] : 0;
+    const bool is_other = disc && disc->own && disc->own != &disc->pfs.volume;
+
+    return disc && !is_other && disc->place.device.block_count != 0 ? &disc->place.device : 0;
+}
+
+uint32_t discs_size(uint32_t number)
+{
+    const struct disc *disc = &discs[number];
+
+    if (disc->device) {
+        return disc->device->sector_count / SECTORS_IN_BLOCK;
+    }
+    return disc->place.device.block_count * (PFS_BLOCK_SIZE / BLOCK_SIZE);
+}
+
+result_t discs_work(uint32_t number, discs_work_t work, void *argument)
+{
+    struct disc *disc = &discs[number];
+
+    lock();
+    const result_t result = work(&disc->pfs, &disc->place.device, argument);
+    disc->pfs.volume.system = &pfs_system;
+    start_again(disc);
+    return unlock(true, result);
 }

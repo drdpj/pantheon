@@ -12,6 +12,7 @@ void kernel_tick(void)
 
     kernel_ticks++;
     schedule_tick();
+    cache_tick();
     if (kernel_ticks % TICKS_IN_PICTURE == 0) {
         picture_look();
     }

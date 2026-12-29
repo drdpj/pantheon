@@ -9,12 +9,13 @@ It is an experiment, made in an evening. **It has only been run in QEMU.** The n
 - It has a mouse, and windows that programs can open and draw in. Those can be [compiled in Panos itself](docs/panos-programs.md).
 - `pipe:` joins a program in one box to a program in another.
 - All the boxes use the same discs, safely.
+- It has [a filing system of its own](docs/filing.md), which survives losing the power at any moment, and can repair itself.
 
 ![Three copies of Panos, the monitor and the paint program](docs/pantheon.png)
 
 ## Trying it
 
-The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `b3ff676`:
+The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `8471771`:
 
 ```
 git clone https://github.com/drdpj/panos decompile
@@ -41,6 +42,8 @@ try.cmd
 | Alt+K | Stops the front box |
 | Return | Starts it again, if it has stopped |
 
+Type `help` for Acorn's programs, and `pc:help` for the others and the keys. `pc:format 2 yes` makes the empty third disc one of Pantheon's own, `pfs:`.
+
 There are three boxes with Panos. The other two have programs that have nothing to do with Panos: the monitor shows what each box is doing, and the paint program is for drawing with the mouse.
 
 To see programs talk to each other, type this in box 1. It waits:
@@ -66,7 +69,7 @@ try_pi.cmd
 
 That needs Clang, lld and llvm-objcopy. `try_pi.cmd` starts a Pi 3 in QEMU, and `try_pi.cmd zero` a Pi Zero.
 
-**It has not been tried on a real Pi yet.** For that, get a card that starts Raspberry Pi OS, or put the Raspberry Pi's own `bootcode.bin`, `start.elf` and `fixup.dat` on a FAT32 card. Then copy what is in `../build/pantheon/card` to it, and Acorn's disc as `panos.dat`. That becomes `adfs:`, and the card itself is `host:`. The keyboard and the mouse must be plugged in at the start. If nothing is on the screen, the first serial port (pins 8 and 10, at 115,200 bits a second) may say why.
+**It has not been tried on a real Pi yet.** For that, get a card that starts Raspberry Pi OS, or put the Raspberry Pi's own `bootcode.bin`, `start.elf` and `fixup.dat` on a FAT32 card. Then copy what is in `../build/pantheon/card` to it, and Acorn's disc as `panos.dat`. That becomes `adfs:`, and the card itself is `host:`. An empty file `pantheon.pfs` of any size can be formatted for `pfs:`. The keyboard and the mouse must be plugged in at the start. If nothing is on the screen, the first serial port (pins 8 and 10, at 115,200 bits a second) may say why.
 
 - One kernel is AArch64 code, for a Pi 3, and the other is 32-bit code for all of them.
 - A Pi has no clock, so set the date with `set date`.
@@ -78,12 +81,13 @@ That needs Clang, lld and llvm-objcopy. `try_pi.cmd` starts a Pi 3 in QEMU, and 
 | Folder | Has |
 |---|---|
 | `kernel/` | The kernel. `kernel.h` says what is in each file. `pc/` and `pi/` have what differs between the machines |
-| `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 28 calls |
+| `shared/calls.h` | All that a box and the kernel agree on: memory, interrupts, and 33 calls |
 | `box/` | What joins the port to the kernel, in place of its `x86/` and `pi/` |
 | `windows/` | What a program needs to have windows. [docs/windows.md](docs/windows.md) explains it |
 | `panos/` | What a program that is compiled in Panos needs to have windows, and two examples |
 | `pcc/`, [docs/pcc.md](docs/pcc.md) | Compiling C99 for Pantheon on another computer |
 | `toolchain/` | An assembler and a linker for native programs, which also run in a box |
+| `filing/`, [docs/filing.md](docs/filing.md) | The filing system for `pfs:` |
 | `monitor/`, `paint/` | Two programs with windows |
 | `tests/` | The tests: see below |
 
@@ -98,7 +102,7 @@ That needs Clang, lld and llvm-objcopy. `try_pi.cmd` starts a Pi 3 in QEMU, and 
 ## What isn't here
 
 - A modern C compiler that runs in a box. [docs/pcc.md](docs/pcc.md) has one that runs on another computer.
-- A filing system of its own, menus, or a way to start other programs.
+- Menus, or a way to start programs with the mouse.
 - The Raspberry Pi 4 and 5. Their USB sockets and interrupts are different.
 - pcc, and so C99 programs, on a Raspberry Pi. Acorn's C and Pascal compilers make native code there.
 - The printer and `rs423:`. What is written to them is lost.

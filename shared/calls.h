@@ -133,6 +133,14 @@ enum call {
     CALL_LIST, /* describes the boxes:   struct box_report[MOST_BOXES] */
     CALL_CODE, /* there is a new program here, that the processor must see:   address, length */
     CALL_END_INTERRUPT, /* goes on with what was interrupted, on ARM:   struct interrupt_frame * */
+
+    /* Pages of a disc that the kernel keeps, and writes later. The caller must have the lock. They
+       return 1, or 0 if they fail.   disc, the first of 8 blocks */
+    CALL_CACHE_READ,       /* and where to put it */
+    CALL_CACHE_WRITE,      /* and where it is, and whether it must be written after all others */
+    CALL_CACHE_IS_WRITTEN, /* does the disc have the last that was written? */
+    CALL_CACHE_FORGET,     /* nobody will read it again, so it needn't be written */
+    CALL_CACHE_SYNC,       /* writes everything on the disc now */
     CALL_COUNT,
 };
 

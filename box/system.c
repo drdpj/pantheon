@@ -1,6 +1,7 @@
 /* Starts Panos in a box. This takes the place of decompile/system/system.c, which starts it on a
    machine of its own. It leaves out the tests and the small prompt, and adds "pipe:". */
 #include "box.h"
+#include "discs.h"
 #include "machine.h"
 #include "../../decompile/io/io_keyboard.h"
 #include "../../decompile/io/io_processor.h"
@@ -40,7 +41,7 @@ static void put_greeting(void)
     put("Panos 1.40 in C, on Pantheon: box ");
     put(number);
     put("\n");
-    put("F11 is for the next window, and F12 for the whole screen\n\n");
+    put("Type help for Acorn's programs, and pc:help for Pantheon's and the keys\n\n");
 }
 
 /* Gives Panos its 16 MB, in the same places as the port does. */
@@ -105,6 +106,7 @@ void box_main(void)
     pipe_device_start();
     clock_start();
     discs_start();
+    box_commands_start();
     Device_ResetConsole();
     put_greeting();
     run_prompt();

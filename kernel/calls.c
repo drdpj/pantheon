@@ -93,6 +93,7 @@ static int32_t disc_transfer(struct box *box, const struct call_arguments *is, b
         return CALL_REFUSED;
     }
     if (writes) {
+        cache_forget_all(is->a, is->b, is->c);
         return can_read(box, is->d, is->c * DISC_BLOCK)
                    ? disc_write(is->a, is->b, is->c, pointer(is->d))
                    : CALL_REFUSED;
@@ -100,6 +101,32 @@ static int32_t disc_transfer(struct box *box, const struct call_arguments *is, b
     return can_write(box, is->d, is->c * DISC_BLOCK)
                ? disc_read(is->a, is->b, is->c, pointer(is->d))
                : CALL_REFUSED;
+}
+
+/* The same, for the pages that the kernel keeps. */
+static int32_t cache_call(struct box *box, const struct call_arguments *is)
+{
+    if (is->a >= MOST_DISCS_KEPT || !disc_is_locked_by(box)) {
+        return CALL_REFUSED;
+    }
+    switch (is->number) {
+    case CALL_CACHE_READ:
+        return can_write(box, is->c, PAGE_SIZE) ? cache_read(is->a, is->b, pointer(is->c))
+                                                : CALL_REFUSED;
+    case CALL_CACHE_WRITE:
+        return can_read(box, is->c, PAGE_SIZE)
+                   ? cache_write(is->a, is->b, pointer(is->c), is->d != 0)
+                   : CALL_REFUSED;
+    case CALL_CACHE_IS_WRITTEN:
+        return cache_is_written(is->a, is->b);
+    case CALL_CACHE_FORGET:
+        cache_forget(is->a, is->b);
+        return 0;
+    case CALL_CACHE_SYNC:
+        return cache_sync(is->a);
+    default:
+        return CALL_REFUSED;
+    }
 }
 
 static int32_t pipe_open_call(struct box *box, const struct call_arguments *is)
@@ -191,6 +218,8 @@ void calls_obey(struct box *box)
         result = window_call(box, is.number, is.a, is.b, is.c);
     } else if (is.number >= CALL_DISC_SIZE && is.number <= CALL_PIPE_CLOSE) {
         result = device_call(box, &is);
+    } else if (is.number >= CALL_CACHE_READ && is.number <= CALL_CACHE_SYNC) {
+        result = cache_call(box, &is);
     } else {
         result = box_call(box, &is);
     }

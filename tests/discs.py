@@ -23,7 +23,7 @@ drive = new_disc(folder, 'discs')
 with Screen(kernel, [drive]) as t:
     for box in 1, 2, 3:
         t.choose(box)
-        t.wait('the prompt', t.is_ready)
+        t.wait('the prompt', t.is_ready, 20)
         t.obey('.swd adfs::0.$.PanosTests')
     t.choose(1)
     # What one box saves, another sees at once, and the other way round.

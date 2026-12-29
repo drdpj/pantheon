@@ -15,7 +15,7 @@ memory = sys.argv[3] if len(sys.argv) > 3 else '256'
 SECONDS = 25
 
 with Screen(kernel, [new_disc(folder, f'rogue{memory}')], [] if PI else ['-m', memory]) as t:
-    t.wait('the prompt', t.is_ready)
+    t.wait('the prompt', t.is_ready, 20)
     free = symbol(kernel, 'memory_free_count')
 
     def counts():

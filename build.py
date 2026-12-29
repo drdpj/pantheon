@@ -181,7 +181,8 @@ class Builder:
             s for s in port if s.parent.name == 'native' and s.name.startswith(('lib', 'pascal_'))
         ]
         usual = [s for s in port if s.name not in renamed and s not in real]
-        objects = self.compile_all(box, [*(HERE / 'box').glob('*.c'), *windows, *usual])
+        own = [*(HERE / 'box').glob('*.c'), *sorted((HERE / 'filing').glob('*.c'))]
+        objects = self.compile_all(box, [*own, *windows, *usual])
         for source in port:
             flags = [f'-D{n}=port_{n}' for n in [renamed.get(source.name)] if n]
             if flags or source in real:
@@ -251,7 +252,8 @@ def make_discs(output):
     files = {f.name: f.read_bytes() for f in sorted((HERE / 'panos').iterdir())}
     (output / 'examples.img').write_bytes(blank.fat16_with(files, clusters=20000, root_sectors=16))
     files['panos.dat'] = (PORT / 'discs/panos-1.40.dat').read_bytes()
-    card = blank.fat16_with(files, clusters=65000, root_sectors=16)
+    files['pantheon.pfs'] = bytes(12 << 20)  # room for a disc of Pantheon's own kind
+    card = blank.fat16_with(files, clusters=31000, root_sectors=16, size=4)
     (output / 'examples_card.img').write_bytes(card.ljust(1 << (len(card) - 1).bit_length(), b'\0'))
 
 

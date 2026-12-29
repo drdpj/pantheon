@@ -21,7 +21,7 @@ with Screen(kernel, [drive]) as t:
     for box in 1, 2, 3:
         t.choose(box)
         t.wait(f'box {box}', t.shows(f'box {box}'))
-        t.wait('the prompt', t.is_ready)
+        t.wait('the prompt', t.is_ready, 20)
     # Keys go to the box in front only.
     t.obey('pc:echo only here')
     t.box = 2

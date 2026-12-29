@@ -34,7 +34,7 @@ def expected():
 with Screen(kernel, [drive]) as t:
     for box in 1, 2:
         t.choose(box)
-        t.wait('the prompt', t.is_ready)
+        t.wait('the prompt', t.is_ready, 20)
         t.obey('.swd adfs::0.$.PanosTests')
 
     def both(writer, reader, reader_first):
