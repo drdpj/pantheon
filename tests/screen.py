@@ -209,15 +209,18 @@ def find_slot(directory, name):
     return None
 
 
-# The folder of pcc/build.sh with the programs for this machine, and how its objects end.
-PCC_BOX, PCC_OBJECT = ('box-arm', '.arm.o') if PI else ('box', '.o')
+# The folder of pcc/build.sh with the programs for this machine, how its objects end, and the directory that a box looks for.
+PCC_BOX, PCC_OBJECT, PCC_DIRECTORY = {
+    'raspi0': ('box-arm', '.arm.o', 'pcc'),
+    'raspi3b': ('box-a64', '.a64.o', 'pcc64'),
+}.get(PI, ('box', '.o', 'pcc'))
 
 
 def pcc_files(pcc):
     """What makes pcc a command in every box, for disc_with. "pcc" is the folder that build.sh made."""
     box = pathlib.Path(pcc) / PCC_BOX
     return {
-        f'pcc/{p.relative_to(box).as_posix()}': p.read_bytes()
+        f'{PCC_DIRECTORY}/{p.relative_to(box).as_posix()}': p.read_bytes()
         for p in box.rglob('*')
         if p.is_file()
     }

@@ -46,24 +46,27 @@ cp "$work/objects/cc/ccom/i386-pc-linux-gnu-ccom" "$output/ccom"
 
 # ---- The assembler and the linker ----
 
-# sources_of PROGRAM: as86 and asarm share what reads the source
+# sources_of PROGRAM: the assemblers share what reads the source
 sources_of() {
     case $1 in
         as86) echo "$here"/../toolchain/as_*.c "$here"/../toolchain/x86_*.c ;;
-        asarm) echo "$here"/../toolchain/as_*.c "$here"/../toolchain/arm_*.c ;;
+        asarm) echo "$here"/../toolchain/as_*.c "$here"/../toolchain/arm_*.c \
+            "$here"/../toolchain/v6_*.c ;;
+        asa64) echo -DARM_64 "$here"/../toolchain/as_*.c "$here"/../toolchain/arm_*.c \
+            "$here"/../toolchain/a64_*.c ;;
         link86) echo "$here"/../toolchain/link_*.c ;;
     esac
     echo "$here/../toolchain/output.c" "$here/../toolchain/store.c"
 }
 
 # shellcheck disable=SC2046 # these names have no spaces
-for program in as86 asarm link86; do
+for program in as86 asarm asa64 link86; do
     gcc -std=c99 -O2 -w -o "$output/$program" $(sources_of $program)
 done
 
 # ---- The headers ----
 
-rm -rf "$output/include" "$output/pcc.lib" "$output/pcc-arm.lib"
+rm -rf "$output/include" "$output"/*.lib
 copy "$panos_pcc" panos-pcc-ns32k "$work/panos-pcc"
 mv "$work/panos-pcc/lib" "$work/library"
 # The tests are of the same version. They look for the library beside them.
@@ -100,6 +103,7 @@ make_library() {
 
 make_library x86 pcc.lib
 make_library arm pcc-arm.lib --arm
+make_library a64 pcc-a64.lib --arm64
 cp LICENSE-maths.txt "$work/panos-pcc/LICENSE" "$output/"
 cp "$here/../licences/pcc.txt" "$output/LICENSE-pcc"
 
@@ -172,11 +176,12 @@ for program in cpp ccom; do
     cp "$panos/pccmain.c" "$own/$program/"
 done
 
-# compile_own BOX SUFFIX OPTION...: everything that a box needs, for one machine
+# compile_own BOX SUFFIX ASSEMBLER OPTION...: everything that a box needs, for one machine
 compile_own() {
     box=$output/$1
     suffix=$2
-    shift 2
+    assembler=$3
+    shift 3
     mkdir -p "$box"
     for program in cpp ccom; do
         (
@@ -195,17 +200,15 @@ compile_own() {
         ) || exit 1
     done
     python3 "$here/pcc.py" --tools "$output" "$@" -o "$box/pcc.rif" "$here/box/pcc.c"
-    # The command there has names for these.
-    assembler=as86
-    [ "$suffix" = o ] || assembler=asarm
     for program in $assembler link86; do
         # shellcheck disable=SC2046 # these names have no spaces
         python3 "$here/pcc.py" --tools "$output" "$@" -o "$box/$program.rif" $(sources_of $program)
     done
 }
 
-compile_own box o
-compile_own box-arm arm.o --arm
+compile_own box o as86
+compile_own box-arm arm.o asarm --arm
+compile_own box-a64 a64.o asa64 --arm64
 cp "$output/box/as86.rif" "$output/box/link86.rif" "$output/"
 
 # ---- Rob's own, for 32016 programs ----
@@ -220,7 +223,8 @@ done
 # command.
 cp "$output/pcc.lib" "$output/box/"
 cp "$output/pcc-arm.lib" "$output/box-arm/pcc.lib"
-for box in box box-arm; do
+cp "$output/pcc-a64.lib" "$output/box-a64/pcc.lib"
+for box in box box-arm box-a64; do
     cp "$output"/LICENSE* "$output/$box/"
     rm -rf "$output/$box/include"
     cp -r "$output/include" "$output/$box/include"

@@ -28,6 +28,9 @@ enum {
 #ifdef __arm__
 #define PROCESSOR "__arm__=1"
 #define ASSEMBLER "pcc:asarm"
+#elif defined __aarch64__
+#define PROCESSOR "__aarch64__=1"
+#define ASSEMBLER "pcc:asa64"
 #else
 #define PROCESSOR "__i386__=1"
 #define ASSEMBLER "pcc:as86"

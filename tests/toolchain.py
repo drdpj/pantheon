@@ -18,7 +18,7 @@ PARTS = {'as': ('as_', 'x86_'), 'link': ('link_',)}
 # disc_with can't have names as long as some of these.
 sources = {}
 for file_name in sorted(kept):
-    if file_name.endswith('.s') and not file_name.startswith(('areas', 'arm_')):
+    if file_name.endswith('.s') and not file_name.startswith('areas'):
         short = f'p{len(sources)}'
         sources[file_name[:-2]] = short
         files[f'{short}.s'] = kept[file_name]

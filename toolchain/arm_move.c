@@ -3,12 +3,6 @@
 
 enum {
     CALL = 0xE8,
-    JUMP_REGISTER = 0xE12FFF10U,
-    CALL_REGISTER = 0xE12FFF30U,
-    PUSH = 0xE52D0004U,
-    POP = 0xE49D0004U,
-    PUSH_FRAME = 0xE92D4800U, /* r11 and lr */
-    POP_FRAME = 0xE8BD4800U,
     LEAVE = 0xC9,
     SIGN = 0x99, /* cltd */
     REPEAT = 0xF3,
@@ -82,15 +76,22 @@ void encode_stack_change(const struct instruction *it, enum arm_operation operat
 
         arm_add_number(ARM_STACK, ARM_STACK, operation == ARM_ADD ? size : 0 - size);
     } else {
-        arm_operate(operation, false, ARM_STACK, ARM_STACK, arm_read(by, WORD, ARM_T2));
-        arm_operate_number(ARM_BIC, false, ARM_STACK, ARM_STACK, WORD - 1, ARM_T2);
+        arm_move(ARM_T1, ARM_STACK);
+        arm_operate(operation, false, ARM_T1, ARM_T1, arm_read(by, WORD, ARM_T2));
+        arm_operate_number(ARM_BIC, false, ARM_T1, ARM_T1, WORD - 1, ARM_T2);
+        arm_move(ARM_STACK, ARM_T1);
     }
     arm_flags = FLAGS_NONE;
 }
 
-void arm_note_procedure(void)
+void arm_note_label(int32_t label)
 {
-    procedure = parts[PART_CODE].bytes.used;
+    const char *const name = labels[label].name;
+
+    real_note_label(label);
+    if (name && name[0] != '.') {
+        procedure = parts[PART_CODE].bytes.used;
+    }
 }
 
 /* At the start of a procedure the frame's register goes there with the return address, so that the
@@ -100,7 +101,11 @@ void encode_push(const struct instruction *it)
     const bool is_start = procedure == parts[PART_CODE].bytes.used;
     const uint32_t from = arm_read(&it->operands[0], WORD, ARM_T1);
 
-    arm_put(from == ARM_FRAME && is_start ? PUSH_FRAME : PUSH | from << 12);
+    if (from == ARM_FRAME && is_start) {
+        arm_push_frame();
+    } else {
+        arm_push(from);
+    }
 }
 
 void encode_pop(const struct instruction *it)
@@ -110,16 +115,20 @@ void encode_pop(const struct instruction *it)
     if (to->kind == OPERAND_REGISTER) {
         const uint32_t number = arm_register(to);
 
-        arm_put(number == ARM_FRAME ? POP_FRAME : POP | number << 12);
+        if (number == ARM_FRAME) {
+            arm_pop_frame();
+        } else {
+            arm_pop(number);
+        }
     } else {
-        arm_put(POP | ARM_T1 << 12);
+        arm_pop(ARM_T1);
         arm_write(to, WORD, ARM_T1, ARM_T2);
     }
 }
 
 void encode_enter(const struct instruction *it)
 {
-    arm_put(PUSH_FRAME);
+    arm_push_frame();
     arm_move(ARM_FRAME, ARM_STACK);
     arm_add_number(ARM_STACK, ARM_STACK, 0 - whole_words(it->operands[0].value.extra));
 }
@@ -132,11 +141,9 @@ void encode_jump(const struct instruction *it)
     const bool is_call = it->opcode->code == CALL;
 
     if (to->is_indirect) {
-        const uint32_t place = arm_read(to, WORD, ARM_T2);
-
-        arm_put((is_call ? CALL_REGISTER : JUMP_REGISTER) | place);
+        arm_go(arm_read(to, WORD, ARM_T2), is_call);
     } else if (is_call) {
-        put_distance(0xEB000000U, to->value);
+        arm_call(to->value);
     } else {
         arm_jump(ARM_ALWAYS, to->value);
         real_note_jump(to->value);
@@ -155,41 +162,18 @@ void encode_return(const struct instruction *it)
     if (it->count != 0) {
         arm_add_number(ARM_STACK, ARM_STACK, it->operands[0].value.extra);
     }
-    arm_put(JUMP_REGISTER | ARM_T3);
+    arm_return();
     real_note_end();
     arm_put_numbers(false, 0);
 }
 
 /* ---- Those without operands ---- */
 
-/* Copies ecx words, shorts or bytes from esi to edi, or one. */
 static void copy(uint32_t size)
 {
-    static const uint32_t loads[] = {
-        [BYTE] = 0x14D53001,
-        [SHORT] = 0x10D530B2,
-        [WORD] = 0x14953004,
-    };
-    static const uint32_t stores[] = {
-        [BYTE] = 0x14C63001,
-        [SHORT] = 0x10C630B2,
-        [WORD] = 0x14863004,
-    };
-
-    enum {
-        NOT_THE_CONDITION = 0x0FFFFFFF,
-    };
-
+    arm_copy(size, repeats);
     if (repeats) {
-        arm_operate_number(ARM_CMP, true, 0, ARM_C, 0, ARM_T1);
-        arm_put(loads[size]);
-        arm_put(stores[size]);
-        arm_put(0x12511001); /* subsne r1, r1, #1 */
-        arm_put(0x1AFFFFFB); /* bne, to the load */
         arm_flags = FLAGS_NONE;
-    } else {
-        arm_put(0xE0000000U | (loads[size] & NOT_THE_CONDITION));
-        arm_put(0xE0000000U | (stores[size] & NOT_THE_CONDITION));
     }
     repeats = false;
 }
@@ -202,7 +186,7 @@ void encode_plain(const struct instruction *it)
         break;
     case LEAVE:
         arm_move(ARM_STACK, ARM_FRAME);
-        arm_put(POP_FRAME);
+        arm_pop_frame();
         break;
     case SIGN:
         arm_operate_shifted(ARM_MOV, false, ARM_D, 0, ARM_A, ARM_ASR, 31);

@@ -14,8 +14,9 @@ void target_finish(void)
 {
 }
 
-void target_before_instruction(void)
+void target_before_instruction(const struct instruction *it)
 {
+    (void)it;
 }
 
 void target_note_label(int32_t label)
@@ -32,6 +33,14 @@ uint32_t target_distance(uint32_t word, uint32_t from, uint32_t to)
 {
     (void)word;
     return to - (from + 4);
+}
+
+/* Nothing for x86 has an address in two parts. */
+void target_put_split(uint8_t *at, uint32_t number)
+{
+    (void)number;
+    *at = 0;
+    stop("an address is in two parts");
 }
 
 /* With instructions that do nothing, though they are never reached. */

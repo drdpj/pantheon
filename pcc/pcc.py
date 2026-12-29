@@ -10,6 +10,7 @@ usage: pcc.py [OPTIONS] FILE.c|FILE.o ...
   --tools PLACE  what build.sh made, if that isn't ../../build/pcc
   --library      these are parts of the library itself
   --arm          for a Raspberry Pi with the 32-bit kernel, and not for a PC
+  --arm64        for one with the 64-bit kernel
 
 In Panos the program "hello.rif" on a FAT disc is hello. This works on Linux. On Windows it runs
 itself again in Ubuntu (WSL).
@@ -33,10 +34,11 @@ PREDEFINED = {
     '_ACORN': '',
 }
 
-# pcc itself always writes what x86 would do. asarm makes ARM code of that.
+# pcc itself always writes what x86 would do. asarm and asa64 make ARM code of that.
 MACHINES = {
     'x86': {'name': '__i386__', 'assembler': 'as86', 'library': 'pcc.lib'},
     'arm': {'name': '__arm__', 'assembler': 'asarm', 'library': 'pcc-arm.lib'},
+    'a64': {'name': '__aarch64__', 'assembler': 'asa64', 'library': 'pcc-a64.lib'},
 }
 
 
@@ -64,7 +66,7 @@ class Compiler:
         self.options, self.work = options, work
         self.tools = pathlib.Path(options.tools)
         self.count = 0
-        self.machine = MACHINES['arm' if options.arm else 'x86']
+        self.machine = MACHINES[options.machine]
 
     def new(self, suffix):
         self.count += 1
@@ -124,7 +126,10 @@ def options():
     parser.add_argument('--names', action='store_true')
     parser.add_argument('--tools', default=HERE.parent.parent / 'build/pcc')
     parser.add_argument('--library', action='store_true')
-    parser.add_argument('--arm', action='store_true')
+    machine = parser.add_mutually_exclusive_group()
+    machine.add_argument('--arm', dest='machine', action='store_const', const='arm')
+    machine.add_argument('--arm64', dest='machine', action='store_const', const='a64')
+    parser.set_defaults(machine='x86')
     return parser.parse_args()
 
 

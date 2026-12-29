@@ -56,7 +56,18 @@ done | xargs -P 9 -n 3 sh -c '
         { echo "lint: $0 failed for $1, or took more than a minute"; exit 1; }'
 flags="-std=c99 -Wall -Wextra -Wshadow -Wconversion -Wstrict-prototypes -Wmissing-prototypes
     --target=i686-elf -nostdinc -isystem $headers -isystem ../build/pcc/include"
-echo $toolchain | xargs -P 9 -n 1 sh -c '
-    timeout 60 clang-tidy --quiet "$0" -- -xc $flags 2>/dev/null ||
+{
+    for source in $toolchain; do
+        case $source in
+        toolchain/a64_*) ;;
+        *) echo "$source -DLINT" ;;
+        esac
+    done
+    # What is for ARM is in two programs.
+    for source in toolchain/a64_*.c toolchain/arm_*.c; do
+        echo "$source -DARM_64"
+    done
+} | xargs -P 9 -n 2 sh -c '
+    timeout 60 clang-tidy --quiet "$0" -- -xc $flags "$1" 2>/dev/null ||
         { echo "lint: $0 failed, or took more than a minute"; exit 1; }'
 echo "lint: no problems"

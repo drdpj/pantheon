@@ -1,6 +1,4 @@
-/* Multiplying, dividing and shifting.
-
-   ARMv6 can't divide, so there is a procedure for that: arm_target.c. */
+/* Multiplying, dividing and shifting. */
 #include "arm.h"
 
 /* The fields of x86's instructions: as_table.c. */
@@ -22,8 +20,7 @@ static void multiply_long(const struct instruction *it, const struct operand *by
     if (it->size != WORD) {
         stop("only words can be multiplied to twice as many bits here");
     }
-    arm_put((has_sign ? 0xE0C00090U : 0xE0800090U) | ARM_D << 16 | ARM_A << 12 |
-            arm_read(by, WORD, ARM_T1) << 8 | ARM_A);
+    arm_multiply_long(arm_read(by, WORD, ARM_T1), has_sign);
 }
 
 /* imul has one, two or three operands. The last one gets the result. */
@@ -42,7 +39,7 @@ void encode_multiply(const struct instruction *it)
     const uint32_t first = arm_read(&it->operands[0], it->size, ARM_T1);
     const uint32_t second =
         it->count == 3 ? arm_read(&it->operands[1], it->size, ARM_T2) : arm_register(last);
-    arm_put(0xE0000090U | arm_register(last) << 16 | second << 8 | first);
+    arm_multiply(arm_register(last), first, second);
 }
 
 /* Those with one operand. */
@@ -71,7 +68,7 @@ void encode_one(const struct instruction *it)
         stop("%s is only for words here", it->opcode->name);
     }
     arm_move(ARM_T1, arm_read(what, WORD, ARM_T1));
-    arm_call_help(field == FIELD_DIVIDE_SIGNED ? HELP_DIVIDE_SIGNED : HELP_DIVIDE_UNSIGNED);
+    arm_divide(field == FIELD_DIVIDE_SIGNED);
 }
 
 /* ---- Shifting ---- */
@@ -82,19 +79,6 @@ static enum arm_shift kind_of(uint32_t field)
         return ARM_LSL;
     }
     return field == SHIFT_RIGHT ? ARM_LSR : ARM_ASR;
-}
-
-/* x86 only looks at 5 bits of cl. */
-static void find_count(uint32_t to)
-{
-    arm_operate_number(ARM_AND, false, to, ARM_C, 31, to);
-}
-
-static void shift_by_register(bool sets_flags, uint32_t to, uint32_t from, enum arm_shift kind,
-                              uint32_t by)
-{
-    arm_put(0xE1A00010U | (sets_flags ? 1U << 20 : 0) | to << 12 | by << 8 | (uint32_t)kind << 5 |
-            from);
 }
 
 /* By a number, or by cl. With one operand it is by 1. */
@@ -117,8 +101,7 @@ void encode_shift(const struct instruction *it)
         if (arm_register(&it->operands[0]) != ARM_C || it->operands[0].size != BYTE) {
             stop("only cl can say how far to shift");
         }
-        find_count(ARM_T2);
-        shift_by_register(true, to, from, kind, ARM_T2);
+        arm_shift_by_c(to, from, kind);
     }
     if (to == ARM_T1) {
         arm_write(what, it->size, ARM_T1, ARM_T2);
@@ -145,12 +128,7 @@ void encode_double_shift(const struct instruction *it)
         arm_operate_shifted(ARM_MOV, false, ARM_T1, 0, from, kind, by);
         arm_operate_shifted(ARM_ORR, false, ARM_T1, ARM_T1, other, back, 32 - by);
     } else {
-        find_count(ARM_T2);
-        shift_by_register(false, ARM_T1, from, kind, ARM_T2);
-        /* A shift by 32 gives 0, which is right if cl has 0. */
-        arm_operate_number(ARM_RSB, false, ARM_T2, ARM_T2, 32, ARM_T2);
-        shift_by_register(false, ARM_T2, other, back, ARM_T2);
-        arm_operate(ARM_ORR, false, ARM_T1, ARM_T1, ARM_T2);
+        arm_double_shift_by_c(from, other, kind);
     }
     arm_write(what, WORD, ARM_T1, ARM_T2);
 }

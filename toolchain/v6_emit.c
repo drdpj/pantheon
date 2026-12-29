@@ -1,5 +1,5 @@
-/* ARM instructions, and the numbers that they can't hold. */
-#include "arm.h"
+/* 32-bit ARM: instructions, and the numbers that they can't hold. */
+#include "v6.h"
 
 enum {
     ALWAYS = 0xE0000000U,

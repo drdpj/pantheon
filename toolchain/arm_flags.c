@@ -6,10 +6,6 @@
    that were set before a label. */
 #include "arm.h"
 
-enum {
-    CARRY = 0x20000000,
-};
-
 enum arm_flags arm_flags;
 
 void arm_want_carry(enum arm_flags wanted)
@@ -20,9 +16,7 @@ void arm_want_carry(enum arm_flags wanted)
     if (arm_flags != FLAGS_SUM && arm_flags != FLAGS_DIFFERENCE) {
         stop("it isn't known what the carry is here");
     }
-    arm_put(0xE10F0000U | ARM_T3 << 12); /* mrs lr, cpsr */
-    arm_operate_number(ARM_EOR, false, ARM_T3, ARM_T3, CARRY, ARM_T3);
-    arm_put(0xE128F000U | ARM_T3); /* msr cpsr_f, lr */
+    arm_turn_carry();
     arm_flags = wanted;
 }
 

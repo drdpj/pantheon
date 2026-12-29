@@ -178,7 +178,7 @@ bool assemble_instruction(const char *name, uint32_t length)
     if (it.size == 0) {
         it.size = size_of_operands(&it);
     }
-    target_before_instruction();
+    target_before_instruction(&it);
     it.opcode->encode(&it);
     return false;
 }

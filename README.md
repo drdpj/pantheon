@@ -21,6 +21,10 @@ It is an experiment. **It has only been run in QEMU**, as a PC, a Raspberry Pi 3
 
 ## Trying it
 
+The [releases](https://github.com/drdpj/pantheon/releases) have files for QEMU and for a Raspberry Pi. The [quick start guide](release/QUICKSTART.md) says what to do with them.
+
+### Building it
+
 The port must be beside this folder, and be called `decompile`. It is https://github.com/drdpj/panos, and this was made with its commit `f91d44a`:
 
 ```
@@ -71,7 +75,7 @@ cat adfs::0.$.PanosTests -output pipe:news
 
 ## On a Raspberry Pi
 
-This is for a Pi 1, Zero, 2 or 3. It has the same boxes, windows and programs as on a PC, and the native compilers in a box make ARM or AArch64 code.
+This is for a Pi 1, Zero, 2 or 3. It has the same boxes, windows and programs as on a PC, and the compilers in a box make ARM or AArch64 code.
 
 ```
 python build.py ../build/pantheon pi32 pi64

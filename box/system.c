@@ -76,7 +76,12 @@ static void type_command(void)
     programs_serve_events();
 }
 
-#if defined __i386__ || defined __arm__
+/* A card for a Pi can have pcc for both of its kernels, so they have different names there. */
+#ifdef __aarch64__
+#define PCC "pcc64"
+#else
+#define PCC "pcc"
+#endif
 
 /* Adds a place to those where Panos looks for programs. */
 static void add_to_path(const char *place)
@@ -93,7 +98,7 @@ static void add_to_path(const char *place)
     }
 }
 
-/* Looks for pcc, which is in a directory "pcc" on one of the discs. Its programs are "pcc:" after
+/* Looks for pcc, which is in the directory above on one of the discs. Its programs are "pcc:" after
    this, and are found by their names. An alias wouldn't do, as Panos reads the arguments of those
    itself. */
 static void find_pcc(void)
@@ -108,7 +113,7 @@ static void find_pcc(void)
 
     for (uint32_t i = 0; i < COUNT; i++) {
         const char *device = devices[i / DRIVES];
-        char rest[] = "::0.$.pcc.";
+        char rest[] = "::0.$." PCC ".";
         struct file_information information;
         struct time_stamp date;
         char directory[ROOM];
@@ -124,15 +129,6 @@ static void find_pcc(void)
         }
     }
 }
-
-#else
-
-/* There is no pcc for AArch64 yet. */
-static void find_pcc(void)
-{
-}
-
-#endif
 
 /* Has cc, pascal and link make programs for the processor that this runs on, as "pc:native" does.
    "pc:native off" is for 32016 programs. Acorn's "!Panos" chooses its own back end, so this comes

@@ -1,7 +1,7 @@
-/* An assembler for what pcc writes for x86, and no more. With arm_*.c in place of x86_*.c it makes
-   ARM code that does the same.
+/* An assembler for what pcc writes for x86, and no more. With arm_*.c in place of x86_*.c, and
+   v6_*.c or a64_*.c, it makes ARM code that does the same.
 
-   usage: as86 SOURCE [-o OBJECT]      or asarm
+   usage: as86 SOURCE [-o OBJECT]      or asarm, or asa64
 
    If that isn't given, the object is SOURCE with .o for its ending, or -o in Panos. */
 #include "assembler.h"

@@ -1,6 +1,6 @@
 /* What the shared parts of the assembler must know about ARM, and the procedures that some code
    needs: ARMv6 can't divide, and VFPv2 makes nothing larger than 32 bits. */
-#include "arm.h"
+#include "v6.h"
 
 #include <string.h>
 
@@ -142,8 +142,9 @@ void target_finish(void)
              FIRST_CONVERSION);
 }
 
-void target_before_instruction(void)
+void target_before_instruction(const struct instruction *it)
 {
+    (void)it;
     arm_put_numbers(true, FARTHEST);
     convert_note_instruction();
 }
@@ -155,12 +156,15 @@ void target_before_gap(void)
 
 void target_note_label(int32_t label)
 {
-    const char *const name = labels[label].name;
+    arm_note_label(label);
+}
 
-    real_note_label(label);
-    if (name && name[0] != '.') {
-        arm_note_procedure();
-    }
+/* There are none of these. */
+void target_put_split(uint8_t *at, uint32_t number)
+{
+    (void)number;
+    *at = 0;
+    stop("an address is in two parts");
 }
 
 uint32_t target_distance(uint32_t word, uint32_t from, uint32_t to)

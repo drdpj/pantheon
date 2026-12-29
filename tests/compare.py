@@ -42,11 +42,11 @@ GCC = '-m32 -w -fwrapv -funsigned-char -fno-pic -ffreestanding -fno-builtin -fno
 LINK = '-m32 -nostdlib -static -no-pie'.split()
 
 
-def run(command):
+def run(command, cwd=None):
     """Run something. If it takes too long, that is a failure like any other."""
     command = [str(c) for c in command]
     try:
-        return subprocess.run(command, capture_output=True, timeout=5, check=False)
+        return subprocess.run(command, capture_output=True, timeout=5, check=False, cwd=cwd)
     except subprocess.TimeoutExpired:
         return subprocess.CompletedProcess(command, 124, b'', b'it never ends')
 

@@ -1,16 +1,20 @@
-"""Compare what pcc with asarm, and GCC, make of the same C programs.
+"""Compare what pcc with asarm or asa64, and GCC, make of the same C programs.
 
 usage: compare_arm.py TOOLS RANDOM_C [COUNT [FIRST]]
 
-This is compare.py for 32-bit ARM. pcc and asarm make a program for ARM, and GCC one for x86, which has the same types.
+This is compare.py for ARM. pcc and asarm make a program for ARM, and GCC one for x86, which has the same types.
 The programs for ARM all go in one image, which runs in QEMU as the processor of a Pi Zero with nothing else: arm/start.S.
-It needs arm-none-eabi-as and ld. QEMU_ARM says where qemu-system-arm is.
+It needs arm-none-eabi-as and ld. With MACHINE=a64 in the environment it does the same for AArch64, with asa64 and
+a64/start.S, and needs clang and ld.lld. QEMU_ARM, CLANG and LLD say where those programs are, if they are elsewhere. They
+can be ones for Windows, as they only get names in the folder that they run in.
 """
 
 import concurrent.futures
+import dataclasses
 import os
 import pathlib
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -20,21 +24,56 @@ import compare
 from compare import GCC, SYSTEM, WAYS, generator, outcome, run, tools
 
 HERE = pathlib.Path(__file__).resolve().parent
-QEMU = os.environ.get('QEMU_ARM', '/mnt/c/Program Files/qemu/qemu-system-arm.exe')
-TARGET = [
-    '-cpu',
-    'arm1176',
-    '-M',
-    'versatilepb',
-    '-m',
-    '128',
-    '-display',
-    'none',
-    '-serial',
-    'null',
-]
-FIRST_PLACE = 0x100000  # of a program in memory
-CALL_ARM, WORD = 2, 0
+QEMU = '/mnt/c/Program Files/qemu/qemu-system-'
+WORD, CALL_ARM, CALL_A64, WORD_A64 = 0, 2, 3, 4  # kinds of change in an object file
+
+
+@dataclasses.dataclass
+class Machine:
+    """What is different between the two processors."""
+
+    assembler: str  # ours
+    assemble: list  # what makes an object file of start.S
+    link: list
+    start: str
+    text: int  # where start.S goes in memory
+    programs: int  # and all the programs, after it
+    emulator: list
+
+
+MACHINES = {
+    'arm': Machine(
+        assembler='asarm',
+        assemble=['arm-none-eabi-as', '-mcpu=arm1176jzf-s', '-mfpu=vfpv2'],
+        link=['arm-none-eabi-ld'],
+        start='arm/start.S',
+        text=0x10000,
+        programs=0x100000,
+        emulator=[
+            os.environ.get('QEMU_ARM', QEMU + 'arm.exe'),
+            '-M',
+            'versatilepb',
+            '-cpu',
+            'arm1176',
+        ],
+    ),
+    'a64': Machine(
+        assembler='asa64',
+        assemble=[os.environ.get('CLANG', 'clang'), '--target=aarch64-none-elf', '-c'],
+        link=[os.environ.get('LLD', 'ld.lld')],
+        start='a64/start.S',
+        text=0x40080000,
+        programs=0x41000000,
+        emulator=[
+            os.environ.get('QEMU_ARM', QEMU + 'aarch64.exe'),
+            '-M',
+            'virt',
+            '-cpu',
+            'cortex-a53',
+        ],
+    ),
+}
+machine = MACHINES[os.environ.get('MACHINE', 'arm')]
 # ARM has true doubles, and the x87 more precision than that.
 DOUBLES = ['-msse2', '-mfpmath=sse']
 CODE, DATA, ZERO = 1, 2, 3
@@ -52,12 +91,21 @@ def make(source, folder, includes, way, stem):
     for command in (
         [tools / 'cpp', *names, '-S', tools / 'include', source, f'{stem}.i'],
         [tools / 'ccom', *way.split(), f'{stem}.i', f'{stem}.s'],
-        [tools / 'asarm', f'{stem}.s', '-o', f'{stem}.o'],
+        [tools / machine.assembler, f'{stem}.s', '-o', f'{stem}.o'],
     ):
         done = run(command)
         if done.returncode:
             return 'failed: ' + (done.stdout + done.stderr).decode()[:200]
     return pathlib.Path(f'{stem}.o')
+
+
+def change_pair(memory, where, to):
+    """Add an address to the number in two instructions, which have 16 bits each."""
+    pair = struct.unpack_from('<2I', memory, where)
+    number = (pair[0] >> 5 & 0xFFFF) + ((pair[1] >> 5 & 0xFFFF) << 16) + to
+    halves = [number & 0xFFFF, number >> 16 & 0xFFFF]
+    changed = [p & ~(0xFFFF << 5) | h << 5 for p, h in zip(pair, halves, strict=True)]
+    struct.pack_into('<2I', memory, where, *changed)
 
 
 class Image:
@@ -77,7 +125,7 @@ class Image:
         at += 12 * symbol_count
         changes = [struct.unpack_from('<4I', contents, at + 16 * i) for i in range(change_count)]
         names = contents[at + 16 * change_count :]
-        base = FIRST_PLACE + len(self.bytes)
+        base = machine.programs + len(self.bytes)
         starts = {CODE: base, DATA: base + code, ZERO: base + code + data}
         memory = bytearray(contents[36 : 36 + code + data] + bytes(zeros + 16))
         memory += bytes(-len(memory) % 16)
@@ -93,8 +141,13 @@ class Image:
             where = starts[section] - base + offset
             word = int.from_bytes(memory[where : where + 4], 'little')
             to = place(symbols[symbol])
+            if kind == WORD_A64:
+                change_pair(memory, where, to)
+                continue
             if kind == CALL_ARM:
                 word |= ((to - (base + where + 8)) >> 2) & 0xFFFFFF
+            elif kind == CALL_A64:
+                word |= ((to - (base + where)) >> 2) & 0x3FFFFFF
             else:
                 assert kind == WORD
                 word = (word + to) & 0xFFFFFFFF
@@ -103,34 +156,44 @@ class Image:
         self.mains.append(place(mains[0]))
         self.bytes += memory
 
-    def write(self, start, output):
+    def write(self, folder):
         """Link what starts the programs, and put them after it."""
-        folder = output.parent
         (folder / 'programs').write_bytes(self.bytes)
         words = ', '.join(map(str, [len(self.mains), *self.mains]))
         (folder / 'table.S').write_text(
-            f'.data\n.globl table\n.align 2\ntable: .word {words}\n'
-            f'.section .programs, "ax"\n.incbin "{folder / "programs"}"\n'
+            f'.data\n.globl table\n.balign 4\ntable: .word {words}\n'
+            '.section .programs, "ax"\n.incbin "programs"\n'
         )
-        run(['arm-none-eabi-as', '-o', folder / 'table.o', folder / 'table.S'])
-        link_start(output, start, folder / 'table.o')
+        link_start(folder, 'image', 'table')
 
 
-def link_start(output, *objects):
-    places = ['-Ttext=0x10000', f'--section-start=.programs={FIRST_PLACE:#x}']
-    linked = run(['arm-none-eabi-ld', *places, '-o', output, *objects])
-    if linked.returncode:
-        sys.exit(linked.stderr.decode())
+def assemble(folder, name):
+    done = run([*machine.assemble, '-o', f'{name}.o', f'{name}.S'], cwd=folder)
+    if done.returncode:
+        sys.exit(done.stderr.decode())
+
+
+def link_start(folder, output, table):
+    """Link start.S with the table of programs."""
+    assemble(folder, table)
+    places = [f'-Ttext={machine.text:#x}', f'--section-start=.programs={machine.programs:#x}']
+    done = run([*machine.link, *places, '-o', output, 'start.o', f'{table}.o'], cwd=folder)
+    if done.returncode:
+        sys.exit(done.stderr.decode())
 
 
 def run_image(image):
     """Return what each program wrote, and its result."""
-    name = str(image)
-    if QEMU.endswith('.exe'):
-        name = run(['wslpath', '-w', image]).stdout.decode().strip()
-    command = [QEMU, *TARGET, '-semihosting-config', 'enable=on,target=native', '-kernel', name]
+    command = [
+        *machine.emulator,
+        *'-m 128 -display none -serial null -semihosting-config enable=on,target=native'.split(),
+        '-kernel',
+        image.name,
+    ]
     try:
-        done = subprocess.run(command, capture_output=True, timeout=100, check=False)
+        done = subprocess.run(
+            command, cwd=image.parent, capture_output=True, timeout=100, check=False
+        )
         written = done.stdout + done.stderr
     except subprocess.TimeoutExpired as slow:
         written = (slow.stdout or b'') + (slow.stderr or b'')
@@ -187,24 +250,12 @@ def main():
         with concurrent.futures.ThreadPoolExecutor(10) as pool:
             ready = pool.map(lambda s: prepare(work, s, [work / 'help.lib']), sources)
             ready = [r for r in ready if r is not None]
-        start = work / 'start.o'
-        built = run(
-            [
-                'arm-none-eabi-as',
-                '-mcpu=arm1176jzf-s',
-                '-mfpu=vfpv2',
-                '-o',
-                start,
-                HERE / 'arm/start.S',
-            ]
-        )
-        if built.returncode:
-            sys.exit(built.stderr.decode())
+        shutil.copy(HERE / machine.start, work / 'start.S')
+        assemble(work, 'start')
         (work / 'none.S').write_text('.data\n.globl table\ntable: .word 0\n')
-        run(['arm-none-eabi-as', '-o', work / 'none.o', work / 'none.S'])
-        link_start(work / 'none', start, work / 'none.o')
-        symbols = run(['arm-none-eabi-nm', work / 'none']).stdout.decode()
-        image = Image(int(re.search(r'(\w+) \w putchar', symbols)[1], 16))
+        link_start(work, 'none', 'none')
+        symbols = run(['readelf', '-sW', work / 'none']).stdout.decode()
+        image = Image(int(re.search(r'(\w+) .* putchar\n', symbols)[1], 16))
         found, expected = [], []
         for want, programs in ready:
             for title, program in programs:
@@ -213,7 +264,7 @@ def main():
                 else:
                     image.add(program)
                     expected.append((title, want))
-        image.write(start, work / 'image')
+        image.write(work)
         results = run_image(work / 'image')
         for (title, want), got in zip(expected, results, strict=False):
             if got != (want[0], want[1] & 0xFF, None):

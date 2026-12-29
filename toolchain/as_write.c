@@ -61,9 +61,13 @@ static void add_address(struct change change, const struct address_place *place,
         change.symbol = numbers[place->to.symbol] - 1;
     } else {
         change.symbol = section_symbol(label->part);
-        word_put(word, place->to.extra + place_of(label));
+        if (place->kind == PLACE_SPLIT) {
+            target_put_split(word, place->to.extra + place_of(label));
+        } else {
+            word_put(word, place->to.extra + place_of(label));
+        }
     }
-    change.kind = CHANGE_WORD;
+    change.kind = place->kind == PLACE_SPLIT ? CHANGE_WORD_A64 : CHANGE_WORD;
     output_add_change(&output, change);
 }
 
@@ -101,7 +105,7 @@ static void add_changes(enum part number, struct bytes *section)
             .offset = starts[number] + final_place(number, place->at, place->pieces),
         };
 
-        if (place->is_distance) {
+        if (place->kind == PLACE_DISTANCE) {
             add_distance(change, place->to, section->at + change.offset);
         } else {
             add_address(change, place, section->at + change.offset);

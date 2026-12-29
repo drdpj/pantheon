@@ -19,7 +19,6 @@ enum {
     HALF_WORD = 0xDF, /* the code of those with 16 or 64 bits. The others have 32 */
     IS_LONG = 5,      /* the least field of those with 64 */
     USUAL_CONTROL = 0x37F,
-    TOP = 0x41F00000, /* the higher half of 2 to the power of 32, as a double */
 };
 
 static uint32_t last_byte; /* that was written to memory */
@@ -31,44 +30,7 @@ static uint32_t long_at = UINT32_MAX / 2; /* none yet */
 static uint32_t branch_at;
 static struct operand long_from;
 
-/* ---- Moving between the two kinds of register ---- */
-
-/* s0 is the lower half of d0, and so on. */
-static void put_word(uint32_t to_real, uint32_t from)
-{
-    arm_put(0xEE000A10U | to_real << 16 | from << 12);
-}
-
-static void get_word(uint32_t to, uint32_t from_real)
-{
-    arm_put(0xEE100A10U | from_real << 16 | to << 12);
-}
-
-/* Makes a double of the word in a register's own lower half. */
-static void convert_word(uint32_t number, bool has_sign)
-{
-    arm_put((has_sign ? 0xEEB80BC0U : 0xEEB80B40U) | number << 12 | number);
-}
-
 /* ---- To real numbers ---- */
-
-static void convert_long(uint32_t to, const struct operand *from, bool has_sign)
-{
-    struct arm_place place = arm_find(from, ARM_T2, 4092, 1);
-
-    arm_load(ARM_T1, place, WORD, false);
-    place.offset += WORD;
-    arm_load(ARM_T2, place, WORD, false);
-    put_word(to, ARM_T2);
-    convert_word(to, has_sign);
-    put_word(REAL_T1, ARM_T1);
-    convert_word(REAL_T1, false);
-    arm_load_plain(ARM_T1, 0);
-    arm_load_plain(ARM_T2, TOP);
-    arm_put(0xEC400B10U | ARM_T2 << 16 | ARM_T1 << 12 | REAL_T2); /* vmov d6, r3, r12 */
-    arm_put(0xEE200B00U | to << 16 | to << 12 | REAL_T2);         /* vmul.f64 */
-    arm_put(0xEE300B00U | to << 16 | to << 12 | REAL_T1);         /* vadd.f64 */
-}
 
 void convert_to_real(const struct instruction *it)
 {
@@ -76,14 +38,13 @@ void convert_to_real(const struct instruction *it)
     const bool is_short = it->opcode->code == HALF_WORD;
 
     if (it->opcode->field >= IS_LONG) {
-        convert_long(to, &it->operands[0], true);
+        real_from_long(to, &it->operands[0], true);
         long_from = it->operands[0];
         long_at = instructions;
         return;
     }
     arm_load(ARM_T1, arm_find(&it->operands[0], ARM_T2, 256, 1), is_short ? SHORT : WORD, is_short);
-    put_word(to, ARM_T1);
-    convert_word(to, true);
+    real_from_word(to, ARM_T1);
 }
 
 void convert_note_instruction(void)
@@ -101,7 +62,7 @@ bool convert_makes_unsigned(void)
     if (instructions != long_at + 3 || branch_at != long_at + 2) {
         return false;
     }
-    convert_long(real_register(0), &long_from, false);
+    real_from_long(real_register(0), &long_from, false);
     return true;
 }
 
@@ -113,17 +74,10 @@ void convert_to_whole(const struct instruction *it)
     const struct operand *const to = &it->operands[0];
 
     if (it->opcode->field < IS_LONG) {
-        arm_put(0xEEBD0BC0U | REAL_T1 << 12 | from); /* vcvt.s32.f64 */
-        get_word(ARM_T1, REAL_T1);
+        real_to_word(ARM_T1, from);
         arm_store(ARM_T1, arm_find(to, ARM_T2, 4096, 1), WORD);
     } else {
-        arm_put(0xEEB00B40U | REAL_T1 << 12 | from); /* vmov.f64 */
-        arm_call_help(is_unsigned ? HELP_TO_UNSIGNED : HELP_TO_SIGNED);
-        struct arm_place place = arm_find(to, ARM_T3, 4092, 1);
-
-        arm_store(ARM_T1, place, WORD);
-        place.offset += WORD;
-        arm_store(ARM_T2, place, WORD);
+        real_store_long(from, to, !is_unsigned);
     }
     real_pop();
 }

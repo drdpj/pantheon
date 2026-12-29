@@ -56,7 +56,7 @@ static void operate_words(const struct instruction *it, enum arm_operation opera
         place = arm_find(to, ARM_T3, 4096, 1);
         arm_load(ARM_T1, place, WORD, false);
     } else {
-        left = arm_register(to);
+        left = arm_read(to, WORD, ARM_T1);
     }
     const uint32_t result = has_result(operation) ? left : 0;
     if (from->kind == OPERAND_NUMBER && from->value.symbol == NO_SYMBOL) {
@@ -64,8 +64,13 @@ static void operate_words(const struct instruction *it, enum arm_operation opera
     } else {
         arm_operate(operation, true, result, left, arm_read(from, WORD, ARM_T2));
     }
-    if (is_memory && has_result(operation)) {
+    if (!has_result(operation)) {
+        return;
+    }
+    if (is_memory) {
         arm_store(ARM_T1, place, WORD);
+    } else {
+        arm_move(arm_register(to), result);
     }
 }
 

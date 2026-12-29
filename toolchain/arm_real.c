@@ -13,21 +13,6 @@
 
 #include <stdlib.h>
 
-enum {
-    ADD_REAL = 0xEE300B00U,
-    SUB_REAL = 0xEE300B40U,
-    MUL_REAL = 0xEE200B00U,
-    DIV_REAL = 0xEE800B00U,
-    MOVE_REAL = 0xEEB00B40U,
-    NEGATE_REAL = 0xEEB10B40U,
-    COMPARE_REAL = 0xEEB40B40U,
-    GET_FLAGS = 0xEEF1FA10U,
-    IS_AHEAD = 1U << 23,
-    IS_DOUBLE = 1U << 8,
-    LOAD = 0xED100A00U,
-    STORE = 0xED000A00U,
-};
-
 static uint32_t depth;
 static bool may_have_result; /* there was a call */
 static bool is_unknown;      /* the code before this doesn't go on */
@@ -110,32 +95,14 @@ void real_note_call(void)
 
 /* ---- Moving ---- */
 
-static void move_memory(uint32_t code, uint32_t number, bool is_double, struct arm_place place)
-{
-    const bool is_ahead = place.offset >= 0;
-    const uint32_t offset = is_ahead ? (uint32_t)place.offset : 0 - (uint32_t)place.offset;
-
-    arm_put(code | (is_ahead ? IS_AHEAD : 0) | (is_double ? IS_DOUBLE : 0) | place.base << 16 |
-            number << 12 | (offset / WORD));
-}
-
-/* Reads a real number to a register as a double. A single one goes to the lower half of that
-   register first. */
 static void load(uint32_t to, const struct operand *from, bool is_double)
 {
-    move_memory(LOAD, to, is_double, arm_find(from, ARM_T2, 1024, WORD));
-    if (!is_double) {
-        arm_put(0xEEB70AC0U | to << 12 | to); /* vcvt.f64.f32 */
-    }
+    real_load(to, arm_find(from, ARM_T2, 1024, WORD), is_double);
 }
 
 static void store(uint32_t from, const struct operand *to, bool is_double)
 {
-    if (!is_double) {
-        arm_put(0xEEB70BC0U | REAL_T1 << 12 | from); /* vcvt.f32.f64 */
-        from = REAL_T1;
-    }
-    move_memory(STORE, from, is_double, arm_find(to, ARM_T2, 1024, WORD));
+    real_store(from, arm_find(to, ARM_T2, 1024, WORD), is_double);
 }
 
 /* ---- Arithmetic ---- */
@@ -144,15 +111,20 @@ static void store(uint32_t from, const struct operand *to, bool is_double)
    other order. */
 static void operate(uint32_t field, uint32_t to, uint32_t a, uint32_t b)
 {
-    static const uint32_t codes[] = {
-        ADD_REAL, MUL_REAL, 0, 0, SUB_REAL, SUB_REAL, DIV_REAL, DIV_REAL,
+    static const enum real_operation operations[] = {
+        [4] = REAL_SUBTRACT,
+        [5] = REAL_SUBTRACT,
+        [6] = REAL_DIVIDE,
+        [7] = REAL_DIVIDE,
     };
+
     const bool is_other_way = field == 5 || field == 7;
 
-    if (codes[field] == 0) {
+    if (field == 2 || field == 3) {
         stop("this comparison isn't for ARM here");
     }
-    arm_put(codes[field] | (is_other_way ? b : a) << 16 | to << 12 | (is_other_way ? a : b));
+    real_operate(field == 1 ? REAL_MULTIPLY : operations[field], to, is_other_way ? b : a,
+                 is_other_way ? a : b);
 }
 
 void encode_float_memory(const struct instruction *it)
@@ -197,22 +169,22 @@ void encode_float_register(const struct instruction *it)
     case 0xD9C0: {
         const uint32_t from = real_register(other);
 
-        arm_put(MOVE_REAL | real_push() << 12 | from);
+        real_move(real_push(), from);
         break;
     }
     case 0xDDD8:
         if (other != 0) {
-            arm_put(MOVE_REAL | real_register(other) << 12 | real_register(0));
+            real_move(real_register(other), real_register(0));
         }
         real_pop();
         break;
     case 0xD9C8:
-        arm_put(MOVE_REAL | REAL_T1 << 12 | real_register(0));
-        arm_put(MOVE_REAL | real_register(0) << 12 | real_register(other));
-        arm_put(MOVE_REAL | real_register(other) << 12 | REAL_T1);
+        real_move(REAL_T1, real_register(0));
+        real_move(real_register(0), real_register(other));
+        real_move(real_register(other), REAL_T1);
         break;
     default:
-        arm_put(NEGATE_REAL | real_register(0) << 12 | real_register(0));
+        real_negate(real_register(0));
         break;
     }
 }
@@ -230,8 +202,7 @@ void encode_float_pair(const struct instruction *it)
     const uint32_t top = real_register(0);
     const uint32_t other = real_register(number);
     if (code == 0xDFE8) {
-        arm_put(COMPARE_REAL | top << 12 | other);
-        arm_put(GET_FLAGS);
+        real_compare(top, other);
         arm_flags = FLAGS_REAL;
     } else {
         /* The field is in these bits. For the last four it is st(0) that comes first in the even

@@ -35,17 +35,17 @@ void put_number(uint32_t number, uint32_t size)
     }
 }
 
-static void add_place(struct value to, bool is_distance)
+static void add_place(struct value to, enum place_kind kind)
 {
     struct part_contents *const part = &parts[current_part];
 
     part->places =
         make_room(part->places, part->place_count, &part->place_room, sizeof *part->places);
     part->places[part->place_count] = (struct address_place){
+        .kind = kind,
         .at = part->bytes.used,
         .pieces = part->piece_count,
         .to = to,
-        .is_distance = is_distance,
     };
     part->place_count++;
 }
@@ -53,15 +53,22 @@ static void add_place(struct value to, bool is_distance)
 void put_value(struct value value)
 {
     if (value.symbol != NO_SYMBOL) {
-        add_place(value, false);
+        add_place(value, PLACE_WORD);
     }
     put_number(value.extra, 4);
 }
 
 void put_distance(uint32_t word, struct value to)
 {
-    add_place(to, true);
+    add_place(to, PLACE_DISTANCE);
     put_number(word, 4);
+}
+
+void put_split(uint32_t low, uint32_t high, struct value value)
+{
+    add_place(value, PLACE_SPLIT);
+    put_number(low, 4);
+    put_number(high, 4);
 }
 
 static void add_piece(struct piece piece)

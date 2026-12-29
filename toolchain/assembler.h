@@ -58,12 +58,17 @@ struct piece {
     bool is_long;
 };
 
-/* A word that has an address, or the distance to one from the byte after it. */
+enum place_kind {
+    PLACE_WORD,     /* it has an address */
+    PLACE_DISTANCE, /* or how far it is to there. The target says how */
+    PLACE_SPLIT,    /* an address in two instructions, for AArch64 */
+};
+
 struct address_place {
+    enum place_kind kind;
     uint32_t at;
     uint32_t pieces;
     struct value to;
-    bool is_distance;
 };
 
 struct part_contents {
@@ -86,6 +91,8 @@ void put_number(uint32_t number, uint32_t size); /* the lowest byte is first */
 void put_value(struct value value);
 /* For a call or a jump whose length doesn't change. "word" is what the target wants there. */
 void put_distance(uint32_t word, struct value to);
+/* Two instructions that have an address, and have what is added to the symbol already. */
+void put_split(uint32_t low, uint32_t high, struct value value);
 void put_alignment(uint32_t alignment);
 void put_jump(uint32_t opcode, struct value to);
 /* Decides which jumps are long, once the whole source is there. */
@@ -144,10 +151,13 @@ void target_start(const char *source); /* the whole text */
 void target_finish(void);
 /* The word for a jump at "from" in the code, which has "word" until then. */
 uint32_t target_distance(uint32_t word, uint32_t from, uint32_t to);
+/* Changes the address in a pair of instructions. */
+void target_put_split(uint8_t *at, uint32_t number);
 /* Something will be aligned in the code. */
 void target_before_gap(void);
 void target_fill_gap(struct bytes *bytes, uint32_t size);
-void target_before_instruction(void);
+struct instruction;
+void target_before_instruction(const struct instruction *it);
 void target_note_label(int32_t label);
 
 /* ---- as_table.c, and x86_encode.c or the files for ARM ---- */
